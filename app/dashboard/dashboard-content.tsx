@@ -137,9 +137,13 @@ export function DashboardContent() {
             <SelectContent>
               <SelectItem value="all">All Departments</SelectItem>
               <SelectItem value="cse">Computer Science</SelectItem>
+              <SelectItem value="ise">Information Science</SelectItem>
               <SelectItem value="ece">Electronics</SelectItem>
-              <SelectItem value="mech">Mechanical</SelectItem>
-              <SelectItem value="civil">Civil</SelectItem>
+              <SelectItem value="eee">Electrical</SelectItem>
+              <SelectItem value="me">Mechanical</SelectItem>
+              <SelectItem value="ai">AI & ML</SelectItem>
+              <SelectItem value="cs">Cyber Security</SelectItem>
+              <SelectItem value="ds">Data Science</SelectItem>
             </SelectContent>
           </Select>
           <Button variant="outline" size="icon">

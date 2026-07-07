@@ -86,7 +86,6 @@ const branches: Branch[] = [
   { code: 'ece', name: 'Electronics', fullName: 'Electronics & Communication Engineering', semesters: 8 },
   { code: 'eee', name: 'Electrical', fullName: 'Electrical & Electronics Engineering', semesters: 8 },
   { code: 'me', name: 'Mechanical', fullName: 'Mechanical Engineering', semesters: 8 },
-  { code: 'cv', name: 'Civil', fullName: 'Civil Engineering', semesters: 8 },
   { code: 'ai', name: 'AI & ML', fullName: 'Artificial Intelligence & Machine Learning', semesters: 8 },
   { code: 'cs', name: 'Cyber Security', fullName: 'Cyber Security', semesters: 8 },
   { code: 'ds', name: 'Data Science', fullName: 'Data Science', semesters: 8 },
@@ -212,18 +211,6 @@ const cseCourses: Course[] = [
   { code: '18ME61', name: 'Machine Design - II', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3'], semester: 6, branch: 'me', coDefined: true, mapped: true },
   { code: '18ME62', name: 'IC Engines', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3', 'CO4'], semester: 6, branch: 'me', coDefined: true, mapped: true },
   { code: '18ME63', name: 'Operations Research', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3'], semester: 6, branch: 'me', coDefined: true, mapped: true },
-
-  // Civil Engineering Courses
-  { code: '18CV12', name: 'Elements of Civil Engineering', credits: 2, hours: 30, type: 'core', category: 'ES', outcomes: ['CO1', 'CO2'], semester: 1, branch: 'cv', coDefined: true, mapped: false },
-  { code: '18CV31', name: 'Building Materials and Construction', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3'], semester: 3, branch: 'cv', coDefined: true, mapped: true },
-  { code: '18CV32', name: 'Surveying', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3', 'CO4'], semester: 3, branch: 'cv', coDefined: true, mapped: true },
-  { code: '18CV33', name: 'Strength of Materials', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3'], semester: 3, branch: 'cv', coDefined: true, mapped: true },
-  { code: '18CV41', name: 'Fluid Mechanics', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3', 'CO4'], semester: 4, branch: 'cv', coDefined: true, mapped: true },
-  { code: '18CV42', name: 'Structural Analysis - I', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3'], semester: 4, branch: 'cv', coDefined: true, mapped: true },
-  { code: '18CV43', name: 'Building Planning and Drawing', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2'], semester: 4, branch: 'cv', coDefined: true, mapped: false },
-  { code: '18CV51', name: 'Geotechnical Engineering', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3', 'CO4'], semester: 5, branch: 'cv', coDefined: true, mapped: true },
-  { code: '18CV52', name: 'Structural Analysis - II', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3'], semester: 5, branch: 'cv', coDefined: true, mapped: true },
-  { code: '18CV53', name: 'Hydrology and Irrigation', credits: 3, hours: 40, type: 'core', category: 'PC', outcomes: ['CO1', 'CO2', 'CO3'], semester: 5, branch: 'cv', coDefined: true, mapped: true },
 
   // Electrical & Electronics Engineering Courses
   { code: '18EE15', name: 'Basic Electrical Engineering', credits: 2, hours: 30, type: 'core', category: 'ES', outcomes: ['CO1', 'CO2', 'CO3'], semester: 1, branch: 'eee', coDefined: true, mapped: true },
