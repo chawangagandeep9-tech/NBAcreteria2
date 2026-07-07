@@ -137,7 +137,6 @@ export function DashboardContent() {
             <SelectContent>
               <SelectItem value="all">All Departments</SelectItem>
               <SelectItem value="cse">Computer Science</SelectItem>
-              <SelectItem value="ise">Information Science</SelectItem>
               <SelectItem value="ece">Electronics</SelectItem>
               <SelectItem value="eee">Electrical</SelectItem>
               <SelectItem value="me">Mechanical</SelectItem>

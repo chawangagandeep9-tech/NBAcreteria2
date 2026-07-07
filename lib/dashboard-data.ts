@@ -38,7 +38,6 @@ export async function getDashboardStats(
     ],
     department_comparison: [
       { name: 'Computer Science', score: 78 },
-      { name: 'Information Science', score: 74 },
       { name: 'Electronics', score: 72 },
       { name: 'Electrical', score: 69 },
       { name: 'Mechanical', score: 68 },

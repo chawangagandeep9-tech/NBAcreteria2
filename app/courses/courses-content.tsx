@@ -82,7 +82,6 @@ interface Branch {
 
 const branches: Branch[] = [
   { code: 'cse', name: 'Computer Science', fullName: 'Computer Science & Engineering', semesters: 8 },
-  { code: 'ise', name: 'Information Science', fullName: 'Information Science & Engineering', semesters: 8 },
   { code: 'ece', name: 'Electronics', fullName: 'Electronics & Communication Engineering', semesters: 8 },
   { code: 'eee', name: 'Electrical', fullName: 'Electrical & Electronics Engineering', semesters: 8 },
   { code: 'me', name: 'Mechanical', fullName: 'Mechanical Engineering', semesters: 8 },
