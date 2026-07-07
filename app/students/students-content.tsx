@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import * as XLSX from 'xlsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -65,6 +66,17 @@ import {
   Award,
   BookOpen,
 } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { useToast } from '@/hooks/use-toast';
 
 interface Student {
   id: string;
@@ -115,8 +127,119 @@ export function StudentsContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('all');
   const [selectedSemester, setSelectedSemester] = useState('all');
+  const [students, setStudents] = useState<Student[]>(studentsData);
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [newStudent, setNewStudent] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    department: 'Computer Science',
+    program: 'B.Tech CSE',
+    semester: '1',
+    section: 'A',
+    admissionNumber: '',
+    cgpa: '',
+    attendance: '',
+  });
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
 
-  const filteredStudents = studentsData.filter((student) => {
+  const handleExport = () => {
+    const exportData = students.map((s) => ({
+      Name: s.name,
+      Email: s.email,
+      Phone: s.phone,
+      Department: s.department,
+      Program: s.program,
+      Semester: s.semester,
+      Section: s.section,
+      AdmissionNumber: s.admissionNumber,
+      CGPA: s.cgpa,
+      SGPA: s.sgpa,
+      Attendance: s.attendance,
+      Backlogs: s.backlogs,
+      Status: s.status,
+      Internship: s.internship || '',
+      PlacementCompany: s.placement?.company || '',
+      PlacementPackage: s.placement?.package || '',
+    }));
+    const ws = XLSX.utils.json_to_sheet(exportData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Students');
+    XLSX.writeFile(wb, 'students.xlsx');
+    toast({ title: 'Export successful', description: `${students.length} students exported to students.xlsx` });
+  };
+
+  const handleImportClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const data = new Uint8Array(evt.target?.result as ArrayBuffer);
+        const wb = XLSX.read(data, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws);
+        const imported: Student[] = rows.map((row, idx) => ({
+          id: `import-${Date.now()}-${idx}`,
+          name: String(row.Name ?? row.name ?? ''),
+          email: String(row.Email ?? row.email ?? ''),
+          phone: String(row.Phone ?? row.phone ?? ''),
+          department: String(row.Department ?? row.department ?? 'Computer Science'),
+          program: String(row.Program ?? row.program ?? 'B.Tech'),
+          semester: Number(row.Semester ?? row.semester ?? 1),
+          section: String(row.Section ?? row.section ?? 'A'),
+          admissionNumber: String(row.AdmissionNumber ?? row.admissionNumber ?? ''),
+          cgpa: Number(row.CGPA ?? row.cgpa ?? 0),
+          sgpa: Number(row.SGPA ?? row.sgpa ?? 0),
+          attendance: Number(row.Attendance ?? row.attendance ?? 0),
+          backlogs: Number(row.Backlogs ?? row.backlogs ?? 0),
+          status: (String(row.Status ?? row.status ?? 'active') as Student['status']),
+          internship: row.Internship ? String(row.Internship) : undefined,
+          placement: row.PlacementCompany ? { company: String(row.PlacementCompany), package: Number(row.PlacementPackage ?? 0) } : undefined,
+        }));
+        setStudents((prev) => [...prev, ...imported]);
+        toast({ title: 'Import successful', description: `${imported.length} students imported from ${file.name}` });
+      } catch {
+        toast({ title: 'Import failed', description: 'Could not read the Excel file. Please check the format.', variant: 'destructive' });
+      }
+    };
+    reader.readAsArrayBuffer(file);
+    e.target.value = '';
+  };
+
+  const handleAddStudent = () => {
+    if (!newStudent.name || !newStudent.email || !newStudent.admissionNumber) {
+      toast({ title: 'Missing fields', description: 'Name, email, and admission number are required.', variant: 'destructive' });
+      return;
+    }
+    const student: Student = {
+      id: `new-${Date.now()}`,
+      name: newStudent.name,
+      email: newStudent.email,
+      phone: newStudent.phone || '+91 ',
+      department: newStudent.department,
+      program: newStudent.program,
+      semester: Number(newStudent.semester),
+      section: newStudent.section,
+      admissionNumber: newStudent.admissionNumber,
+      cgpa: Number(newStudent.cgpa) || 0,
+      sgpa: Number(newStudent.cgpa) || 0,
+      attendance: Number(newStudent.attendance) || 0,
+      backlogs: 0,
+      status: 'active',
+    };
+    setStudents((prev) => [student, ...prev]);
+    toast({ title: 'Student added', description: `${student.name} has been added to the directory.` });
+    setNewStudent({ name: '', email: '', phone: '', department: 'Computer Science', program: 'B.Tech CSE', semester: '1', section: 'A', admissionNumber: '', cgpa: '', attendance: '' });
+    setAddDialogOpen(false);
+  };
+
+  const filteredStudents = students.filter((student) => {
     const matchesSearch = student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       student.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
       student.admissionNumber.toLowerCase().includes(searchQuery.toLowerCase());
@@ -125,10 +248,10 @@ export function StudentsContent() {
     return matchesSearch && matchesDepartment && matchesSemester;
   });
 
-  const totalStudents = studentsData.length;
-  const avgCgpa = (studentsData.reduce((acc, s) => acc + s.cgpa, 0) / totalStudents).toFixed(2);
-  const placedCount = studentsData.filter(s => s.placement).length;
-  const avgAttendance = Math.round(studentsData.reduce((acc, s) => acc + s.attendance, 0) / totalStudents);
+  const totalStudents = students.length;
+  const avgCgpa = totalStudents > 0 ? (students.reduce((acc, s) => acc + s.cgpa, 0) / totalStudents).toFixed(2) : '0.00';
+  const placedCount = students.filter(s => s.placement).length;
+  const avgAttendance = totalStudents > 0 ? Math.round(students.reduce((acc, s) => acc + s.attendance, 0) / totalStudents) : 0;
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -141,18 +264,96 @@ export function StudentsContent() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline">
+          <input ref={fileInputRef} type="file" accept=".xlsx,.xls" onChange={handleImport} className="hidden" />
+          <Button variant="outline" onClick={handleImportClick}>
             <Upload className="mr-2 h-4 w-4" />
             Import
           </Button>
-          <Button variant="outline">
+          <Button variant="outline" onClick={handleExport}>
             <Download className="mr-2 h-4 w-4" />
             Export
           </Button>
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Student
-          </Button>
+          <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="mr-2 h-4 w-4" />
+                Add Student
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Add New Student</DialogTitle>
+                <DialogDescription>Enter the student details below. Fields marked with * are required.</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="name">Full Name *</Label>
+                  <Input id="name" value={newStudent.name} onChange={(e) => setNewStudent({ ...newStudent, name: e.target.value })} placeholder="e.g. Rahul Sharma" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email *</Label>
+                  <Input id="email" type="email" value={newStudent.email} onChange={(e) => setNewStudent({ ...newStudent, email: e.target.value })} placeholder="e.g. rahul.sharma@student.edu" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="phone">Phone</Label>
+                  <Input id="phone" value={newStudent.phone} onChange={(e) => setNewStudent({ ...newStudent, phone: e.target.value })} placeholder="e.g. +91 9876543210" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="admission">Admission Number *</Label>
+                  <Input id="admission" value={newStudent.admissionNumber} onChange={(e) => setNewStudent({ ...newStudent, admissionNumber: e.target.value })} placeholder="e.g. CSE2021001" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="department">Department</Label>
+                  <Select value={newStudent.department} onValueChange={(v) => setNewStudent({ ...newStudent, department: v })}>
+                    <SelectTrigger id="department"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Computer Science">Computer Science</SelectItem>
+                      <SelectItem value="Electronics">Electronics</SelectItem>
+                      <SelectItem value="Mechanical">Mechanical</SelectItem>
+                      <SelectItem value="Electrical">Electrical</SelectItem>
+                      <SelectItem value="AI & ML">AI & ML</SelectItem>
+                      <SelectItem value="Cyber Security">Cyber Security</SelectItem>
+                      <SelectItem value="Data Science">Data Science</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="program">Program</Label>
+                  <Input id="program" value={newStudent.program} onChange={(e) => setNewStudent({ ...newStudent, program: e.target.value })} placeholder="e.g. B.Tech CSE" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="semester">Semester</Label>
+                  <Select value={newStudent.semester} onValueChange={(v) => setNewStudent({ ...newStudent, semester: v })}>
+                    <SelectTrigger id="semester"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {[...Array(8)].map((_, i) => (<SelectItem key={i} value={(i + 1).toString()}>{i + 1}</SelectItem>))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="section">Section</Label>
+                  <Select value={newStudent.section} onValueChange={(v) => setNewStudent({ ...newStudent, section: v })}>
+                    <SelectTrigger id="section"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {['A', 'B', 'C', 'D'].map((sec) => (<SelectItem key={sec} value={sec}>{sec}</SelectItem>))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cgpa">CGPA</Label>
+                  <Input id="cgpa" type="number" step="0.01" min="0" max="10" value={newStudent.cgpa} onChange={(e) => setNewStudent({ ...newStudent, cgpa: e.target.value })} placeholder="e.g. 8.5" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="attendance">Attendance %</Label>
+                  <Input id="attendance" type="number" min="0" max="100" value={newStudent.attendance} onChange={(e) => setNewStudent({ ...newStudent, attendance: e.target.value })} placeholder="e.g. 92" />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAddDialogOpen(false)}>Cancel</Button>
+                <Button onClick={handleAddStudent}>Add Student</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
 
@@ -214,7 +415,7 @@ export function StudentsContent() {
             <div className="flex items-center gap-2">
               <Building className="h-5 w-5 text-primary" />
               <div className="text-3xl font-bold">
-                {studentsData.filter(s => s.internship).length}
+                {students.filter(s => s.internship).length}
               </div>
             </div>
             <p className="text-xs text-muted-foreground mt-1">Active interns</p>
@@ -424,7 +625,7 @@ export function StudentsContent() {
             </CardHeader>
             <CardContent>
               <div className="grid gap-4 md:grid-cols-3">
-                {studentsData.filter(s => s.placement).slice(0, 6).map((student) => (
+                {students.filter(s => s.placement).slice(0, 6).map((student) => (
                   <div key={student.id} className="flex items-center gap-3 rounded-lg border p-3">
                     <Avatar className="h-12 w-12">
                       <AvatarFallback>
