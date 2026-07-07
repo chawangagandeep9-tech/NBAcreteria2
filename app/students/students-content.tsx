@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -51,7 +51,6 @@ import {
 import {
   Search,
   Plus,
-  Filter,
   Download,
   Upload,
   MoreVertical,
@@ -63,8 +62,10 @@ import {
   Users,
   Briefcase,
   Building,
-  Award,
   BookOpen,
+  ChevronDown,
+  FileSpreadsheet,
+  UserCheck,
 } from 'lucide-react';
 import {
   Dialog,
@@ -77,6 +78,24 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
+
+interface StudentMark {
+  id: string;
+  usn: string;
+  name: string;
+  gender: string;
+  department: string;
+  semester: number;
+  section: string;
+  academicYear: string;
+  scheme: string;
+  subjects: { name: string; credits: number; ex: number; in: number; tm: number }[];
+  totalMarks: number;
+  totalCredits: number;
+  averagePercent: number;
+  sgpa: number;
+  result: 'P' | 'F';
+}
 
 interface Student {
   id: string;
@@ -97,6 +116,35 @@ interface Student {
   placement?: { company: string; package: number };
   profileImage?: string;
 }
+
+const marksData: StudentMark[] = [
+  {
+    id: 'm1', usn: 'IRL22CS065', name: 'Modern Vishnuvardh AN', gender: 'M',
+    department: 'Computer Science', semester: 7, section: 'B', academicYear: '2025-26', scheme: '2022',
+    subjects: [
+      { name: 'Internet of Things', credits: 4, ex: 31, in: 50, tm: 81 },
+      { name: 'Parallel Computing', credits: 4, ex: 29, in: 46, tm: 75 },
+      { name: 'Cryptography & Network Security', credits: 4, ex: 8, in: 45, tm: 53 },
+      { name: 'Big Data Analytics', credits: 3, ex: 36, in: 40, tm: 76 },
+      { name: 'Non-Traditional Machining', credits: 3, ex: 38, in: 50, tm: 88 },
+      { name: 'Major Project Phase-II', credits: 18, ex: 95, in: 98, tm: 193 },
+    ],
+    totalMarks: 566, totalCredits: 36, averagePercent: 80.86, sgpa: 8.46, result: 'F',
+  },
+  {
+    id: 'm2', usn: 'IRL22CS066', name: 'Mohammed Junaid N', gender: 'M',
+    department: 'Computer Science', semester: 7, section: 'B', academicYear: '2025-26', scheme: '2022',
+    subjects: [
+      { name: 'Internet of Things', credits: 4, ex: 34, in: 47, tm: 81 },
+      { name: 'Parallel Computing', credits: 4, ex: 32, in: 47, tm: 79 },
+      { name: 'Cryptography & Network Security', credits: 4, ex: 18, in: 47, tm: 65 },
+      { name: 'Big Data Analytics', credits: 3, ex: 23, in: 42, tm: 65 },
+      { name: 'Non-Traditional Machining', credits: 3, ex: 46, in: 49, tm: 95 },
+      { name: 'Major Project Phase-II', credits: 18, ex: 94, in: 98, tm: 192 },
+    ],
+    totalMarks: 577, totalCredits: 36, averagePercent: 82.43, sgpa: 8.63, result: 'P',
+  },
+];
 
 const studentsData: Student[] = [
   { id: '1', name: 'Rahul Sharma', email: 'rahul.sharma@student.edu', phone: '+91 9876543220', department: 'Computer Science', program: 'B.Tech CSE', semester: 6, section: 'A', admissionNumber: 'CSE2021001', cgpa: 8.5, sgpa: 8.7, attendance: 92, backlogs: 0, status: 'active', internship: 'Google', placement: { company: 'Microsoft', package: 18 } },
@@ -141,10 +189,13 @@ export function StudentsContent() {
     cgpa: '',
     attendance: '',
   });
+  const [marks, setMarks] = useState<StudentMark[]>(marksData);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const marksFileInputRef = useRef<HTMLInputElement>(null);
+  const [importMode, setImportMode] = useState<'details' | 'marks'>('details');
   const { toast } = useToast();
 
-  const handleExport = () => {
+  const handleExportDetails = () => {
     const exportData = students.map((s) => ({
       Name: s.name,
       Email: s.email,
@@ -166,15 +217,52 @@ export function StudentsContent() {
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Students');
-    XLSX.writeFile(wb, 'students.xlsx');
-    toast({ title: 'Export successful', description: `${students.length} students exported to students.xlsx` });
+    XLSX.writeFile(wb, 'student_details.xlsx');
+    toast({ title: 'Export successful', description: `${students.length} students exported to student_details.xlsx` });
   };
 
-  const handleImportClick = () => {
+  const handleExportMarks = () => {
+    const allSubjectNames = Array.from(
+      new Set(marks.flatMap((m) => m.subjects.map((s) => s.name)))
+    );
+    const header: Record<string, unknown>[] = marks.map((m, idx) => {
+      const row: Record<string, unknown> = {
+        'Sl.No': idx + 1,
+        USN: m.usn,
+        'Name of the Student': m.name,
+        Gender: m.gender,
+      };
+      allSubjectNames.forEach((subName) => {
+        const sub = m.subjects.find((s) => s.name === subName);
+        row[`${subName} - EX`] = sub?.ex ?? '';
+        row[`${subName} - IN`] = sub?.in ?? '';
+        row[`${subName} - TM`] = sub?.tm ?? '';
+      });
+      row['Total Marks'] = m.totalMarks;
+      row['Total Credits'] = m.totalCredits;
+      row['Average %'] = m.averagePercent;
+      row['SGPA'] = m.sgpa;
+      row['Result'] = m.result;
+      return row;
+    });
+    const ws = XLSX.utils.json_to_sheet(header);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Marks');
+    XLSX.writeFile(wb, 'student_marks.xlsx');
+    toast({ title: 'Export successful', description: `${marks.length} student mark records exported to student_marks.xlsx` });
+  };
+
+  const handleImportDetailsClick = () => {
+    setImportMode('details');
     fileInputRef.current?.click();
   };
 
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportMarksClick = () => {
+    setImportMode('marks');
+    fileInputRef.current?.click();
+  };
+
+  const handleImport = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -184,33 +272,77 @@ export function StudentsContent() {
         const wb = XLSX.read(data, { type: 'array' });
         const ws = wb.Sheets[wb.SheetNames[0]];
         const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws);
-        const imported: Student[] = rows.map((row, idx) => ({
-          id: `import-${Date.now()}-${idx}`,
-          name: String(row.Name ?? row.name ?? ''),
-          email: String(row.Email ?? row.email ?? ''),
-          phone: String(row.Phone ?? row.phone ?? ''),
-          department: String(row.Department ?? row.department ?? 'Computer Science'),
-          program: String(row.Program ?? row.program ?? 'B.Tech'),
-          semester: Number(row.Semester ?? row.semester ?? 1),
-          section: String(row.Section ?? row.section ?? 'A'),
-          admissionNumber: String(row.AdmissionNumber ?? row.admissionNumber ?? ''),
-          cgpa: Number(row.CGPA ?? row.cgpa ?? 0),
-          sgpa: Number(row.SGPA ?? row.sgpa ?? 0),
-          attendance: Number(row.Attendance ?? row.attendance ?? 0),
-          backlogs: Number(row.Backlogs ?? row.backlogs ?? 0),
-          status: (String(row.Status ?? row.status ?? 'active') as Student['status']),
-          internship: row.Internship ? String(row.Internship) : undefined,
-          placement: row.PlacementCompany ? { company: String(row.PlacementCompany), package: Number(row.PlacementPackage ?? 0) } : undefined,
-        }));
-        setStudents((prev) => [...prev, ...imported]);
-        toast({ title: 'Import successful', description: `${imported.length} students imported from ${file.name}` });
+
+        if (importMode === 'details') {
+          const imported: Student[] = rows
+            .filter((row) => row.Name || row.name)
+            .map((row, idx) => ({
+              id: `import-${Date.now()}-${idx}`,
+              name: String(row.Name ?? row.name ?? ''),
+              email: String(row.Email ?? row.email ?? ''),
+              phone: String(row.Phone ?? row.phone ?? ''),
+              department: String(row.Department ?? row.department ?? 'Computer Science'),
+              program: String(row.Program ?? row.program ?? 'B.Tech'),
+              semester: Number(row.Semester ?? row.semester ?? 1),
+              section: String(row.Section ?? row.section ?? 'A'),
+              admissionNumber: String(row.AdmissionNumber ?? row.admissionNumber ?? ''),
+              cgpa: Number(row.CGPA ?? row.cgpa ?? 0),
+              sgpa: Number(row.SGPA ?? row.sgpa ?? 0),
+              attendance: Number(row.Attendance ?? row.attendance ?? 0),
+              backlogs: Number(row.Backlogs ?? row.backlogs ?? 0),
+              status: (String(row.Status ?? row.status ?? 'active') as Student['status']),
+              internship: row.Internship ? String(row.Internship) : undefined,
+              placement: row.PlacementCompany
+                ? { company: String(row.PlacementCompany), package: Number(row.PlacementPackage ?? 0) }
+                : undefined,
+            }));
+          setStudents((prev) => [...prev, ...imported]);
+          toast({ title: 'Import successful', description: `${imported.length} student records imported from ${file.name}` });
+        } else {
+          // Marks import — columns: USN, Name of the Student, Gender, <Subject> - EX/IN/TM, Total Marks, Average %, SGPA, Result
+          const imported: StudentMark[] = rows
+            .filter((row) => row['USN'] || row['Name of the Student'])
+            .map((row, idx) => {
+              const keys = Object.keys(row);
+              const subjectKeys = keys.filter((k) => k.endsWith(' - EX'));
+              const subjects = subjectKeys.map((exKey) => {
+                const subName = exKey.replace(' - EX', '');
+                return {
+                  name: subName,
+                  credits: 0,
+                  ex: Number(row[exKey] ?? 0),
+                  in: Number(row[`${subName} - IN`] ?? 0),
+                  tm: Number(row[`${subName} - TM`] ?? 0),
+                };
+              });
+              return {
+                id: `mimp-${Date.now()}-${idx}`,
+                usn: String(row['USN'] ?? ''),
+                name: String(row['Name of the Student'] ?? row['Name'] ?? ''),
+                gender: String(row['Gender'] ?? ''),
+                department: 'Computer Science',
+                semester: 1,
+                section: 'A',
+                academicYear: '',
+                scheme: '',
+                subjects,
+                totalMarks: Number(row['Total Marks'] ?? 0),
+                totalCredits: Number(row['Total Credits'] ?? 0),
+                averagePercent: Number(row['Average %'] ?? 0),
+                sgpa: Number(row['SGPA'] ?? 0),
+                result: (String(row['Result'] ?? 'P') as 'P' | 'F'),
+              };
+            });
+          setMarks((prev) => [...prev, ...imported]);
+          toast({ title: 'Import successful', description: `${imported.length} mark records imported from ${file.name}` });
+        }
       } catch {
         toast({ title: 'Import failed', description: 'Could not read the Excel file. Please check the format.', variant: 'destructive' });
       }
     };
     reader.readAsArrayBuffer(file);
     e.target.value = '';
-  };
+  }, [importMode, toast]);
 
   const handleAddStudent = () => {
     if (!newStudent.name || !newStudent.email || !newStudent.admissionNumber) {
@@ -265,14 +397,44 @@ export function StudentsContent() {
         </div>
         <div className="flex items-center gap-2">
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls" onChange={handleImport} className="hidden" />
-          <Button variant="outline" onClick={handleImportClick}>
-            <Upload className="mr-2 h-4 w-4" />
-            Import
-          </Button>
-          <Button variant="outline" onClick={handleExport}>
-            <Download className="mr-2 h-4 w-4" />
-            Export
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">
+                <Upload className="mr-2 h-4 w-4" />
+                Import
+                <ChevronDown className="ml-2 h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={handleImportDetailsClick}>
+                <UserCheck className="mr-2 h-4 w-4" />
+                Student Details
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleImportMarksClick}>
+                <FileSpreadsheet className="mr-2 h-4 w-4" />
+                Marks
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">
+                <Download className="mr-2 h-4 w-4" />
+                Export
+                <ChevronDown className="ml-2 h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={handleExportDetails}>
+                <UserCheck className="mr-2 h-4 w-4" />
+                Student Details
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleExportMarks}>
+                <FileSpreadsheet className="mr-2 h-4 w-4" />
+                Marks
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
             <DialogTrigger asChild>
               <Button>
@@ -427,6 +589,7 @@ export function StudentsContent() {
       <Tabs defaultValue="directory">
         <TabsList>
           <TabsTrigger value="directory">Directory</TabsTrigger>
+          <TabsTrigger value="marks">Marks</TabsTrigger>
           <TabsTrigger value="placements">Placements</TabsTrigger>
           <TabsTrigger value="analytics">Analytics</TabsTrigger>
         </TabsList>
@@ -578,6 +741,74 @@ export function StudentsContent() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="marks" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Student Marks — SEE Result Analysis</CardTitle>
+              <CardDescription>Subject-wise marks with SGPA and result. Import marks via Excel or export the current data.</CardDescription>
+            </CardHeader>
+            <CardContent className="overflow-x-auto">
+              {marks.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+                  <FileSpreadsheet className="h-12 w-12 mb-3 opacity-40" />
+                  <p className="text-sm">No marks imported yet. Use Import &rarr; Marks to upload an Excel file.</p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-8">Sl.</TableHead>
+                      <TableHead>USN</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead className="text-center">Gender</TableHead>
+                      {marks[0]?.subjects.map((s) => (
+                        <TableHead key={s.name} className="text-center" colSpan={3}>
+                          <span className="block text-xs leading-tight max-w-[120px] truncate">{s.name}</span>
+                          <span className="text-[10px] text-muted-foreground">Credits: {s.credits || '—'}</span>
+                        </TableHead>
+                      ))}
+                      <TableHead className="text-center">Total Marks</TableHead>
+                      <TableHead className="text-center">Avg %</TableHead>
+                      <TableHead className="text-center">SGPA</TableHead>
+                      <TableHead className="text-center">Result</TableHead>
+                    </TableRow>
+                    <TableRow>
+                      <TableHead /><TableHead /><TableHead /><TableHead />
+                      {marks[0]?.subjects.flatMap((s) => [
+                        <TableHead key={`${s.name}-ex`} className="text-center text-xs">EX</TableHead>,
+                        <TableHead key={`${s.name}-in`} className="text-center text-xs">IN</TableHead>,
+                        <TableHead key={`${s.name}-tm`} className="text-center text-xs font-semibold">TM</TableHead>,
+                      ])}
+                      <TableHead /><TableHead /><TableHead /><TableHead />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {marks.map((m, idx) => (
+                      <TableRow key={m.id} className="hover:bg-muted/50">
+                        <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
+                        <TableCell className="font-mono text-xs">{m.usn}</TableCell>
+                        <TableCell className="font-medium whitespace-nowrap">{m.name}</TableCell>
+                        <TableCell className="text-center text-xs">{m.gender}</TableCell>
+                        {m.subjects.flatMap((s) => [
+                          <TableCell key={`${m.id}-${s.name}-ex`} className="text-center text-xs">{s.ex}</TableCell>,
+                          <TableCell key={`${m.id}-${s.name}-in`} className="text-center text-xs">{s.in}</TableCell>,
+                          <TableCell key={`${m.id}-${s.name}-tm`} className="text-center text-xs font-semibold">{s.tm}</TableCell>,
+                        ])}
+                        <TableCell className="text-center font-semibold">{m.totalMarks}</TableCell>
+                        <TableCell className="text-center">{m.averagePercent.toFixed(2)}</TableCell>
+                        <TableCell className="text-center font-semibold text-primary">{m.sgpa.toFixed(2)}</TableCell>
+                        <TableCell className="text-center">
+                          <Badge variant={m.result === 'P' ? 'success' : 'destructive'}>{m.result}</Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         <TabsContent value="placements" className="mt-4">
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
@@ -679,12 +910,12 @@ export function StudentsContent() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {['Computer Science', 'Electronics', 'Mechanical', 'Civil'].map((dept, i) => (
+                  {['Computer Science', 'Electronics', 'Mechanical', 'Electrical', 'AI & ML', 'Cyber Security', 'Data Science'].map((dept, i) => (
                     <div key={dept} className="flex items-center justify-between">
                       <span className="text-sm">{dept}</span>
                       <div className="flex items-center gap-2">
-                        <Progress value={(150 + i * 30) / 400 * 100} className="w-32" />
-                        <span className="text-sm font-medium">{150 + i * 30}</span>
+                        <Progress value={(120 + i * 20) / 400 * 100} className="w-32" />
+                        <span className="text-sm font-medium">{120 + i * 20}</span>
                       </div>
                     </div>
                   ))}
