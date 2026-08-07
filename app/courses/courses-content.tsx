@@ -57,6 +57,13 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  getCourseCODetails,
+  programOutcomes,
+  programSpecificOutcomes,
+  mappingStrengthLabels,
+} from '@/lib/course-co-data';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 // VTU Engineering Courses Data
 interface Course {
@@ -240,6 +247,10 @@ export function CoursesContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [showCODialog, setShowCODialog] = useState(false);
+
+  const coDetail = selectedCourse
+    ? getCourseCODetails(selectedCourse.code, selectedCourse.name, selectedCourse.outcomes.length, selectedCourse.branch)
+    : null;
 
   const filteredCourses = cseCourses.filter((course) => {
     const matchesBranch = course.branch === selectedBranch;
@@ -623,83 +634,155 @@ export function CoursesContent() {
 
       {/* Course Outcomes Dialog */}
       <Dialog open={showCODialog} onOpenChange={setShowCODialog}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-5xl max-h-[90vh]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <BookOpen className="h-5 w-5" />
-              Course Details
+              Course Outcomes & CO-PO Mapping
             </DialogTitle>
             <DialogDescription>
-              View and edit course outcomes
+              VTU Course Outcome definitions and PO/PSO mapping matrix
             </DialogDescription>
           </DialogHeader>
-          {selectedCourse && (
-            <div className="space-y-4 py-4">
-              <div className="flex items-center gap-2">
-                <code className="text-lg font-mono font-bold text-primary">
-                  {selectedCourse.code}
-                </code>
-                {getCourseTypeBadge(selectedCourse.type)}
-                {getCategoryBadge(selectedCourse.category)}
-              </div>
-              <h3 className="text-xl font-semibold">{selectedCourse.name}</h3>
+          {selectedCourse && coDetail && (
+            <ScrollArea className="max-h-[70vh] pr-4">
+              <div className="space-y-5">
+                {/* Course Header */}
+                <div className="flex flex-wrap items-center gap-3">
+                  <code className="text-lg font-mono font-bold text-primary">
+                    {selectedCourse.code}
+                  </code>
+                  {getCourseTypeBadge(selectedCourse.type)}
+                  {getCategoryBadge(selectedCourse.category)}
+                  <Badge variant="outline">Sem {selectedCourse.semester}</Badge>
+                  <Badge variant="outline">{selectedCourse.credits} Credits</Badge>
+                  <Badge variant="outline">{selectedCourse.hours}h</Badge>
+                </div>
+                <h3 className="text-xl font-semibold">{selectedCourse.name}</h3>
 
-              <div className="grid grid-cols-3 gap-4">
-                <div className="rounded-lg border p-3 text-center">
-                  <p className="text-2xl font-bold">{selectedCourse.credits}</p>
-                  <p className="text-xs text-muted-foreground">Credits</p>
-                </div>
-                <div className="rounded-lg border p-3 text-center">
-                  <p className="text-2xl font-bold">{selectedCourse.hours}</p>
-                  <p className="text-xs text-muted-foreground">Hours</p>
-                </div>
-                <div className="rounded-lg border p-3 text-center">
-                  <Badge variant={selectedCourse.coDefined ? 'success' : 'warning'} className="text-base">
-                    {selectedCourse.outcomes.length} COs
-                  </Badge>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Course Outcomes</Label>
-                {selectedCourse.outcomes.length > 0 ? (
+                {/* Course Outcomes Definitions */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Target className="h-4 w-4 text-primary" />
+                    <Label className="text-base font-semibold">Course Outcomes (COs)</Label>
+                    <Badge variant="secondary">{coDetail.cos.length} outcomes</Badge>
+                  </div>
                   <div className="space-y-2">
-                    {selectedCourse.outcomes.map((co, index) => (
-                      <div key={index} className="flex items-center gap-2 p-2 rounded-lg bg-muted">
-                        <Badge variant="outline">{co}</Badge>
-                        <span className="text-sm text-muted-foreground">
-                          Course Outcome {index + 1}
-                        </span>
+                    {coDetail.cos.map((co, idx) => (
+                      <div key={idx} className="flex items-start gap-3 p-3 rounded-lg border bg-muted/30">
+                        <Badge variant="outline" className="mt-0.5 shrink-0">{co.code}</Badge>
+                        <div className="flex-1">
+                          <p className="text-sm">{co.description}</p>
+                          <Badge variant="secondary" className="mt-1 text-xs">Bloom: {co.bloomLevel}</Badge>
+                        </div>
                       </div>
                     ))}
                   </div>
-                ) : (
-                  <div className="text-center py-4 text-muted-foreground">
-                    <AlertCircle className="h-8 w-8 mx-auto mb-2" />
-                    <p>No course outcomes defined yet</p>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center gap-4 pt-4 border-t">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">CO-PO Mapping:</span>
-                  {selectedCourse.mapped ? (
-                    <Badge variant="success">Complete</Badge>
-                  ) : (
-                    <Badge variant="warning">Pending</Badge>
-                  )}
                 </div>
+
+                {/* CO-PO Mapping Matrix */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-primary" />
+                    <Label className="text-base font-semibold">CO-PO & CO-PSO Mapping Matrix</Label>
+                  </div>
+                  <div className="text-xs text-muted-foreground mb-2">
+                    Mapping Strength: <span className="text-blue-600 font-semibold">1</span> = Slight/Low ·
+                    <span className="text-amber-600 font-semibold"> 2</span> = Moderate/Medium ·
+                    <span className="text-green-600 font-semibold"> 3</span> = Substantial/High
+                  </div>
+                  <div className="overflow-x-auto rounded-lg border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-muted/50">
+                          <TableHead className="sticky left-0 bg-muted/50 z-10">CO\PO</TableHead>
+                          {programOutcomes.map((po) => (
+                            <TableHead key={po.code} className="text-center px-1.5 py-1 text-xs whitespace-nowrap" title={po.description}>
+                              {po.code}
+                            </TableHead>
+                          ))}
+                          <TableHead className="text-center px-1.5 py-1 text-xs border-l-2 border-border">PSO1</TableHead>
+                          <TableHead className="text-center px-1.5 py-1 text-xs">PSO2</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {coDetail.mapping.map((row, idx) => (
+                          <TableRow key={idx}>
+                            <TableCell className="sticky left-0 bg-background z-10 font-mono text-xs font-semibold">
+                              {row.co}
+                            </TableCell>
+                            {programOutcomes.map((po) => {
+                              const val = row[po.code.toLowerCase() as keyof typeof row] as number;
+                              const s = mappingStrengthLabels[val];
+                              return (
+                                <TableCell key={po.code} className="text-center px-1.5 py-1">
+                                  <span className={cn('text-sm', s.className)}>{s.label}</span>
+                                </TableCell>
+                              );
+                            })}
+                            <TableCell className="text-center px-1.5 py-1 border-l-2 border-border">
+                              <span className={cn('text-sm', mappingStrengthLabels[row.pso1].className)}>
+                                {mappingStrengthLabels[row.pso1].label}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-center px-1.5 py-1">
+                              <span className={cn('text-sm', mappingStrengthLabels[row.pso2].className)}>
+                                {mappingStrengthLabels[row.pso2].label}
+                              </span>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                        {/* Strength legend row */}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+
+                {/* Program Outcomes Reference */}
+                <Accordion type="single" collapsible>
+                  <AccordionItem value="po-list" className="border rounded-lg">
+                    <AccordionTrigger className="px-4 hover:no-underline">
+                      <span className="flex items-center gap-2 text-sm font-medium">
+                        <Target className="h-4 w-4 text-primary" />
+                        View Program Outcomes (PO1–PO12)
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionContent className="px-4 pb-4">
+                      <div className="space-y-2">
+                        {programOutcomes.map((po) => (
+                          <div key={po.code} className="flex items-start gap-2">
+                            <Badge variant="outline" className="mt-0.5 shrink-0 text-xs">{po.code}</Badge>
+                            <p className="text-xs text-muted-foreground">{po.description}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                  <AccordionItem value="pso-list" className="border rounded-lg">
+                    <AccordionTrigger className="px-4 hover:no-underline">
+                      <span className="flex items-center gap-2 text-sm font-medium">
+                        <Target className="h-4 w-4 text-primary" />
+                        View Program Specific Outcomes (PSO1–PSO2)
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionContent className="px-4 pb-4">
+                      <div className="space-y-2">
+                        {programSpecificOutcomes.map((pso) => (
+                          <div key={pso.code} className="flex items-start gap-2">
+                            <Badge variant="outline" className="mt-0.5 shrink-0 text-xs">{pso.code}</Badge>
+                            <p className="text-xs text-muted-foreground">{pso.description}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
               </div>
-            </div>
+            </ScrollArea>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowCODialog(false)}>
               Close
-            </Button>
-            <Button>
-              <Edit className="mr-2 h-4 w-4" />
-              Edit Course
             </Button>
           </DialogFooter>
         </DialogContent>
