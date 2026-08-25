@@ -21,6 +21,7 @@ import {
   Target,
   Brain,
   Shield,
+  ClipboardList,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
