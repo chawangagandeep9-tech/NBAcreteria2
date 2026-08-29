@@ -54,6 +54,11 @@ const mainNavItems = [
     icon: GraduationCap,
   },
   {
+    title: 'Criterion 4',
+    href: '/criterion4',
+    icon: ClipboardList,
+  },
+  {
     title: 'OBE Management',
     href: '/obe',
     icon: Target,

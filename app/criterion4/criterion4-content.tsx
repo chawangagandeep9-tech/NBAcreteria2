@@ -1415,7 +1415,7 @@ function EvidenceTab() {
                 </div>
                 {e.verification_status === 'pending' && (
                   <div className="flex gap-2 mt-3">
-                    <Button size="sm" variant="success" onClick={() => handleVerify(e.id, 'verified')}><CheckCircle2 className="mr-1 h-3 w-3" />Verify</Button>
+                    <Button size="sm" variant="default" onClick={() => handleVerify(e.id, 'verified')}><CheckCircle2 className="mr-1 h-3 w-3" />Verify</Button>
                     <Button size="sm" variant="destructive" onClick={() => handleVerify(e.id, 'rejected')}><AlertCircle className="mr-1 h-3 w-3" />Reject</Button>
                   </div>
                 )}
