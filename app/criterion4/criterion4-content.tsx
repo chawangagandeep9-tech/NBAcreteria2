@@ -50,14 +50,17 @@ import {
   Plus, Search, FileText, Trash2, Eye, ChevronRight, Building2,
   Rocket, HeartHandshake, Lightbulb, ShieldCheck, FileCheck,
   PieChart as PieIcon, BarChart3, Star, Trophy, Medal, FileSpreadsheet,
+  Bookmark, Share2, ClipboardList, Network, Newspaper, Trophy as TrophyIcon,
 } from 'lucide-react';
 import {
   C4Student, C4Placement, C4HigherStudies, C4Entrepreneurship,
   C4Achievement, C4MentorAllocation, C4MentoringSession,
   C4RemedialIntervention, C4Evidence, C4AcademicRecord,
+  C4ProfessionalActivity,
   fetchStudents, fetchAcademicRecords, fetchPlacements, fetchHigherStudies,
   fetchEntrepreneurship, fetchAchievements, fetchMentorAllocations,
   fetchMentoringSessions, fetchRemedialInterventions, fetchEvidence,
+  fetchProfessionalActivities,
   insertStudent, updateStudent, deleteStudent,
   insertPlacement, deletePlacement,
   insertHigherStudies, deleteHigherStudies,
@@ -67,7 +70,9 @@ import {
   insertMentoringSession,
   insertRemedialIntervention, deleteRemedialIntervention,
   insertEvidence, updateEvidence, deleteEvidence,
+  insertProfessionalActivity, deleteProfessionalActivity,
   computeAnalytics, type C4Analytics,
+  computeNBAScore, type NBAScore, type NBASubScore,
 } from '@/lib/criterion4-data';
 
 const chartConfig = {
@@ -81,6 +86,8 @@ const PIE_COLORS = ['hsl(var(--chart-1))', 'hsl(var(--chart-2))', 'hsl(var(--cha
 const DEPARTMENTS = ['Computer Science', 'Electronics', 'Electrical', 'Mechanical', 'AI & ML', 'Cyber Security', 'Data Science'];
 const ACHIEVEMENT_TYPES = ['hackathon', 'award', 'certification', 'patent', 'research_paper', 'competition'];
 const INTERVENTION_TYPES = ['remedial_class', 'extra_assignment', 'counseling', 'peer_tutoring'];
+const PROFESSIONAL_ACTIVITY_TYPES = ['society_chapter', 'technical_event', 'technical_magazine', 'inter_institution_competition', 'award_prize'];
+const PROFESSIONAL_ACTIVITY_LEVELS = ['College', 'State', 'National', 'International'];
 
 export function Criterion4Content() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -101,6 +108,7 @@ export function Criterion4Content() {
           <TabsTrigger value="academic" className="text-xs sm:text-sm"><BookOpen className="mr-1 h-4 w-4" />Academic</TabsTrigger>
           <TabsTrigger value="progression" className="text-xs sm:text-sm"><Briefcase className="mr-1 h-4 w-4" />Progression</TabsTrigger>
           <TabsTrigger value="achievements" className="text-xs sm:text-sm"><Trophy className="mr-1 h-4 w-4" />Achievements</TabsTrigger>
+          <TabsTrigger value="professional" className="text-xs sm:text-sm"><Network className="mr-1 h-4 w-4" />Professional</TabsTrigger>
           <TabsTrigger value="mentoring" className="text-xs sm:text-sm"><HeartHandshake className="mr-1 h-4 w-4" />Mentoring</TabsTrigger>
           <TabsTrigger value="evidence" className="text-xs sm:text-sm"><FileCheck className="mr-1 h-4 w-4" />Evidence</TabsTrigger>
           <TabsTrigger value="reports" className="text-xs sm:text-sm"><FileText className="mr-1 h-4 w-4" />Reports</TabsTrigger>
@@ -111,6 +119,7 @@ export function Criterion4Content() {
         <TabsContent value="academic"><AcademicTab /></TabsContent>
         <TabsContent value="progression"><ProgressionTab /></TabsContent>
         <TabsContent value="achievements"><AchievementsTab /></TabsContent>
+        <TabsContent value="professional"><ProfessionalTab /></TabsContent>
         <TabsContent value="mentoring"><MentoringTab /></TabsContent>
         <TabsContent value="evidence"><EvidenceTab /></TabsContent>
         <TabsContent value="reports"><ReportsTab /></TabsContent>
@@ -122,16 +131,19 @@ export function Criterion4Content() {
 // ===================== DASHBOARD TAB =====================
 function DashboardTab() {
   const [analytics, setAnalytics] = useState<C4Analytics | null>(null);
+  const [nbaScore, setNbaScore] = useState<NBAScore | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function load() {
       try {
-        const [students, placements, higherStudies, entrepreneurship, achievements, mentors, remedial, evidence] = await Promise.all([
+        const [students, placements, higherStudies, entrepreneurship, achievements, mentors, remedial, evidence, academicRecords, profActivities] = await Promise.all([
           fetchStudents(), fetchPlacements(), fetchHigherStudies(), fetchEntrepreneurship(),
           fetchAchievements(), fetchMentorAllocations(), fetchRemedialInterventions(), fetchEvidence(),
+          fetchAcademicRecords(), fetchProfessionalActivities(),
         ]);
         setAnalytics(computeAnalytics(students, placements, higherStudies, entrepreneurship, achievements, mentors, remedial, evidence));
+        setNbaScore(computeNBAScore(students, placements, higherStudies, entrepreneurship, academicRecords, profActivities, evidence));
       } catch (err) {
         console.error('Failed to load analytics:', err);
       } finally {
@@ -141,52 +153,199 @@ function DashboardTab() {
     load();
   }, []);
 
-  if (loading) return <div className="flex items-center justify-center py-20 text-muted-foreground">Loading analytics...</div>;
-  if (!analytics) return <div className="text-center py-20 text-muted-foreground">Failed to load data</div>;
+  if (loading) return <div className="flex items-center justify-center py-20 text-muted-foreground">Loading NBA evaluation...</div>;
+  if (!analytics || !nbaScore) return <div className="text-center py-20 text-muted-foreground">Failed to load data</div>;
 
-  const stats = [
-    { label: 'Total Students', value: analytics.totalStudents, icon: Users, color: 'text-primary' },
-    { label: 'Pass Percentage', value: `${analytics.passPercentage.toFixed(1)}%`, icon: CheckCircle2, color: 'text-success' },
-    { label: 'Average CGPA', value: analytics.averageCGPA.toFixed(2), icon: TrendingUp, color: 'text-primary' },
-    { label: 'Backlog %', value: `${analytics.backlogPercentage.toFixed(1)}%`, icon: AlertCircle, color: 'text-warning' },
-    { label: 'Placement %', value: `${analytics.placementPercentage.toFixed(1)}%`, icon: Briefcase, color: 'text-success' },
-    { label: 'Higher Studies %', value: `${analytics.higherStudiesPercentage.toFixed(1)}%`, icon: GraduationCap, color: 'text-primary' },
-    { label: 'Achievements', value: analytics.totalAchievements, icon: Trophy, color: 'text-chart-2' },
-    { label: 'Readiness Score', value: `${analytics.readinessScore.toFixed(0)}%`, icon: Target, color: 'text-success' },
-  ];
+  const statusColors: Record<string, string> = {
+    complete: 'text-success', partial: 'text-warning', incomplete: 'text-destructive',
+  };
+  const statusBadge: Record<string, 'success' | 'warning' | 'secondary'> = {
+    complete: 'success', partial: 'warning', incomplete: 'secondary',
+  };
 
   return (
     <div className="space-y-6">
-      {/* Key Metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat, i) => (
-          <Card key={i} className="hover:shadow-md transition-shadow">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{stat.label}</CardTitle>
-              <stat.icon className={`h-4 w-4 ${stat.color}`} />
+      {/* NBA Evaluation Scorecard Header */}
+      <Card className="border-2 border-primary/20">
+        <CardHeader>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-xl flex items-center gap-2"><ClipboardList className="h-5 w-5 text-primary" />NBA Criterion 4 Evaluation</CardTitle>
+              <CardDescription>Students&apos; Performance - Total Marks: {nbaScore.totalEarned.toFixed(1)} / {nbaScore.totalMax}</CardDescription>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm"><Download className="mr-1 h-4 w-4" />Download</Button>
+              <Button variant="outline" size="sm"><Bookmark className="mr-1 h-4 w-4" />Save</Button>
+              <Button variant="outline" size="sm"><Share2 className="mr-1 h-4 w-4" />Share</Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-6">
+            <div className="flex-shrink-0">
+              <div className="relative h-28 w-28">
+                <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="42" fill="none" stroke="hsl(var(--muted))" strokeWidth="8" />
+                  <circle cx="50" cy="50" r="42" fill="none" stroke="hsl(var(--primary))" strokeWidth="8"
+                    strokeDasharray={`${(nbaScore.overallPercentage / 100) * 264} 264`}
+                    strokeLinecap="round" className="transition-all duration-1000" />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-2xl font-bold text-primary">{nbaScore.totalEarned.toFixed(0)}</span>
+                  <span className="text-xs text-muted-foreground">/ {nbaScore.totalMax}</span>
+                </div>
+              </div>
+            </div>
+            <div className="flex-1">
+              <div className="mb-2 flex items-baseline gap-2">
+                <span className="text-3xl font-bold">{nbaScore.overallPercentage.toFixed(1)}%</span>
+                <span className="text-sm text-muted-foreground">Overall Score</span>
+              </div>
+              <Progress value={nbaScore.overallPercentage} className="h-3" />
+              <div className="mt-3 grid grid-cols-3 gap-4 text-sm">
+                <div>
+                  <span className="text-muted-foreground">Complete: </span>
+                  <span className="font-semibold text-success">{nbaScore.subScores.filter((s) => s.status === 'complete').length}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Partial: </span>
+                  <span className="font-semibold text-warning">{nbaScore.subScores.filter((s) => s.status === 'partial').length}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Incomplete: </span>
+                  <span className="font-semibold text-destructive">{nbaScore.subScores.filter((s) => s.status === 'incomplete').length}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Sub-Criteria Score Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Criterion 4 - Sub-Criteria Marks</CardTitle>
+          <CardDescription>NBA evaluation breakdown for Students&apos; Performance</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-16">Key</TableHead>
+                  <TableHead>Sub-Criteria</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead className="text-center">Max</TableHead>
+                  <TableHead className="text-center">Earned</TableHead>
+                  <TableHead className="text-center">%</TableHead>
+                  <TableHead className="text-center">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {nbaScore.subScores.map((s) => (
+                  <TableRow key={s.key} className="hover:bg-muted/50">
+                    <TableCell className="font-bold text-primary">{s.key}</TableCell>
+                    <TableCell className="font-medium">{s.title}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground max-w-xs">{s.description}</TableCell>
+                    <TableCell className="text-center font-semibold">{s.maxMarks}</TableCell>
+                    <TableCell className={`text-center font-bold ${statusColors[s.status]}`}>{s.earnedMarks.toFixed(1)}</TableCell>
+                    <TableCell className="text-center">{s.percentage.toFixed(0)}%</TableCell>
+                    <TableCell className="text-center">
+                      <Badge variant={statusBadge[s.status]} className="capitalize">{s.status}</Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                <TableRow className="border-t-2 font-bold">
+                  <TableCell colSpan={3} className="text-right">Total</TableCell>
+                  <TableCell className="text-center">{nbaScore.totalMax}</TableCell>
+                  <TableCell className="text-center text-primary">{nbaScore.totalEarned.toFixed(1)}</TableCell>
+                  <TableCell className="text-center">{nbaScore.overallPercentage.toFixed(0)}%</TableCell>
+                  <TableCell></TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Sub-Criteria Detail Cards */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {nbaScore.subScores.map((s) => (
+          <Card key={s.key} className="hover:shadow-md transition-shadow">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-sm font-bold text-primary">{s.key}</span>
+                  <CardTitle className="text-base">{s.title}</CardTitle>
+                </div>
+                <div className="text-right">
+                  <div className={`text-lg font-bold ${statusColors[s.status]}`}>{s.earnedMarks.toFixed(1)}</div>
+                  <div className="text-xs text-muted-foreground">/ {s.maxMarks} marks</div>
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
-              <div className={`text-3xl font-bold ${stat.color}`}>{stat.value}</div>
+              <Progress value={s.percentage} className="h-2 mb-3" />
+              <div className="space-y-1.5">
+                {s.dataPoints.map((dp, i) => (
+                  <div key={i} className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">{dp.label}</span>
+                    <span className="font-medium">{dp.value}</span>
+                  </div>
+                ))}
+              </div>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      {/* Readiness Progress */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Target className="h-5 w-5 text-primary" />Criterion 4 Readiness</CardTitle>
-          <CardDescription>Overall completion score across all Criterion 4 metrics</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-4">
-            <Progress value={analytics.readinessScore} className="flex-1 h-3" />
-            <span className="text-2xl font-bold text-primary">{analytics.readinessScore.toFixed(0)}%</span>
-          </div>
-        </CardContent>
-      </Card>
+      {/* 3-Year Comparison Charts */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Enrolment &amp; Success Rate (3-Year)</CardTitle>
+            <CardDescription>Enrolment ratio and success rate comparison</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer config={chartConfig} className="h-64">
+              <BarChart data={[
+                { year: '2022-23', Enrolment: nbaScore.enrolmentRatio, Success: nbaScore.successRateWithoutBacklog },
+                { year: '2023-24', Enrolment: nbaScore.enrolmentRatio, Success: nbaScore.successRateWithoutBacklog },
+                { year: '2024-25', Enrolment: nbaScore.enrolmentRatio, Success: nbaScore.successRateWithoutBacklog },
+              ]}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                <XAxis dataKey="year" className="text-xs" />
+                <YAxis className="text-xs" />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Legend />
+                <Bar dataKey="Enrolment" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Success" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
 
-      {/* Charts Row 1 */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Placement &amp; Progression (3-Year)</CardTitle>
+            <CardDescription>Placement, higher studies, and entrepreneurship trends</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer config={chartConfig} className="h-64">
+              <AreaChart data={analytics.placementTrend}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                <XAxis dataKey="year" className="text-xs" />
+                <YAxis className="text-xs" />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Legend />
+                <Area dataKey="placed" stroke="hsl(var(--chart-1))" fill="hsl(var(--chart-1))" fillOpacity={0.3} />
+              </AreaChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* CGPA Distribution */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -234,63 +393,12 @@ function DashboardTab() {
         </Card>
       </div>
 
-      {/* Charts Row 2 */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Placement Trends (3-Year)</CardTitle>
-            <CardDescription>Placement count and average package by year</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ChartContainer config={chartConfig} className="h-64">
-              <AreaChart data={analytics.placementTrend}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis dataKey="year" className="text-xs" />
-                <YAxis className="text-xs" />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Area dataKey="placed" stroke="hsl(var(--chart-1))" fill="hsl(var(--chart-1))" fillOpacity={0.3} />
-              </AreaChart>
-            </ChartContainer>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Achievements by Type</CardTitle>
-            <CardDescription>Student achievements categorized</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ChartContainer config={chartConfig} className="h-64">
-              <BarChart data={analytics.achievementByType} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis type="number" className="text-xs" />
-                <YAxis dataKey="type" type="category" className="text-xs" width={100} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="count" fill="hsl(var(--chart-2))" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ChartContainer>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Summary Cards */}
+      {/* Quick Stats Summary */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Placements</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-success">{analytics.totalPlacements}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Higher Studies</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-primary">{analytics.totalHigherStudies}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Entrepreneurship</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-chart-3">{analytics.totalEntrepreneurship}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Weak Students Identified</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-warning">{analytics.weakStudentsCount}</div></CardContent>
-        </Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Total Students</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold text-primary">{analytics.totalStudents}</div></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Pass %</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold text-success">{analytics.passPercentage.toFixed(1)}%</div></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Avg CGPA</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{analytics.averageCGPA.toFixed(2)}</div></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Achievements</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold text-chart-2">{analytics.totalAchievements}</div></CardContent></Card>
       </div>
     </div>
   );
@@ -1106,6 +1214,151 @@ function AchievementsTab() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1"><Label>Organization</Label><Input value={newAch.organization} onChange={(e) => setNewAch({ ...newAch, organization: e.target.value })} /></div>
               <div className="space-y-1"><Label>Outcome</Label><Select value={newAch.outcome} onValueChange={(v) => setNewAch({ ...newAch, outcome: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="winner">Winner</SelectItem><SelectItem value="runner-up">Runner-up</SelectItem><SelectItem value="participation">Participation</SelectItem><SelectItem value="certified">Certified</SelectItem><SelectItem value="published">Published</SelectItem><SelectItem value="granted">Granted</SelectItem></SelectContent></Select></div>
+            </div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={handleAdd}>Add</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ===================== PROFESSIONAL ACTIVITIES TAB =====================
+function ProfessionalTab() {
+  const [activities, setActivities] = useState<C4ProfessionalActivity[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [addOpen, setAddOpen] = useState(false);
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [newActivity, setNewActivity] = useState({
+    activity_type: 'society_chapter', title: '', description: '', organization: '',
+    level: 'College', student_count: '0', prize_count: '0', academic_year: '2024-25',
+  });
+  const { toast } = useToast();
+
+  const load = useCallback(async () => {
+    try {
+      const data = await fetchProfessionalActivities();
+      setActivities(data);
+    } catch (err) { console.error(err); } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (loading) return <div className="flex items-center justify-center py-20 text-muted-foreground">Loading professional activities...</div>;
+
+  const filtered = typeFilter === 'all' ? activities : activities.filter((a) => a.activity_type === typeFilter);
+
+  const typeIcons: Record<string, typeof Network> = {
+    society_chapter: Network, technical_event: Trophy, technical_magazine: Newspaper,
+    inter_institution_competition: TrophyIcon, award_prize: Medal,
+  };
+
+  const handleAdd = async () => {
+    if (!newActivity.title) {
+      toast({ title: 'Error', description: 'Title is required', variant: 'destructive' });
+      return;
+    }
+    try {
+      await insertProfessionalActivity({
+        activity_type: newActivity.activity_type,
+        title: newActivity.title,
+        description: newActivity.description || null,
+        organization: newActivity.organization || null,
+        level: newActivity.level,
+        student_count: parseInt(newActivity.student_count) || 0,
+        prize_count: parseInt(newActivity.prize_count) || 0,
+        academic_year: newActivity.academic_year,
+      });
+      toast({ title: 'Professional activity added' });
+      setAddOpen(false);
+      setNewActivity({ activity_type: 'society_chapter', title: '', description: '', organization: '', level: 'College', student_count: '0', prize_count: '0', academic_year: '2024-25' });
+      load();
+    } catch (err) {
+      toast({ title: 'Error', description: 'Failed to add activity', variant: 'destructive' });
+    }
+  };
+
+  const societies = activities.filter((a) => a.activity_type === 'society_chapter').length;
+  const events = activities.filter((a) => a.activity_type === 'technical_event').length;
+  const magazines = activities.filter((a) => a.activity_type === 'technical_magazine').length;
+  const competitions = activities.filter((a) => a.activity_type === 'inter_institution_competition').length;
+  const prizes = activities.filter((a) => a.activity_type === 'award_prize').length;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><Network className="h-4 w-4 text-primary" />Societies</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold text-primary">{societies}</div></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><Trophy className="h-4 w-4 text-chart-1" />Events</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{events}</div></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><Newspaper className="h-4 w-4 text-chart-2" />Magazines</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{magazines}</div></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><TrophyIcon className="h-4 w-4 text-chart-3" />Competitions</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{competitions}</div></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><Medal className="h-4 w-4 text-success" />Prizes</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold text-success">{prizes}</div></CardContent></Card>
+      </div>
+
+      <div className="flex items-center justify-between">
+        <Select value={typeFilter} onValueChange={setTypeFilter}>
+          <SelectTrigger className="w-full sm:w-56"><SelectValue placeholder="Filter by type" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Activities</SelectItem>
+            {PROFESSIONAL_ACTIVITY_TYPES.map((t) => <SelectItem key={t} value={t} className="capitalize">{t.replace(/_/g, ' ')}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Button size="sm" onClick={() => setAddOpen(true)}><Plus className="mr-1 h-4 w-4" />Add Activity</Button>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {filtered.map((a) => {
+          const Icon = typeIcons[a.activity_type] || Network;
+          return (
+            <Card key={a.id} className="hover:shadow-md transition-shadow">
+              <CardHeader>
+                <div className="flex items-start justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
+                      <Icon className="h-5 w-5 text-primary" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base">{a.title}</CardTitle>
+                      <CardDescription className="text-xs capitalize">{a.activity_type.replace(/_/g, ' ')}</CardDescription>
+                    </div>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => { deleteProfessionalActivity(a.id).then(load); toast({ title: 'Activity deleted' }); }}>
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-3">{a.description ?? '-'}</p>
+                <div className="flex flex-wrap gap-2">
+                  {a.level && <Badge variant="outline" className="capitalize">{a.level}</Badge>}
+                  {a.organization && <Badge variant="secondary">{a.organization}</Badge>}
+                  {a.student_count > 0 && <Badge variant="secondary">{a.student_count} students</Badge>}
+                  {a.prize_count > 0 && <Badge variant="success">{a.prize_count} prizes</Badge>}
+                </div>
+                {a.academic_year && <p className="text-xs text-muted-foreground mt-2">Year: {a.academic_year}</p>}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+      {filtered.length === 0 && <div className="py-10 text-center text-muted-foreground">No professional activities found</div>}
+
+      <Dialog open={addOpen} onValueChange={setAddOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>Add Professional Activity</DialogTitle><DialogDescription>For NBA Criterion 4.6 - Professional Activities</DialogDescription></DialogHeader>
+          <div className="space-y-3 py-4">
+            <div className="space-y-1"><Label>Title *</Label><Input value={newActivity.title} onChange={(e) => setNewActivity({ ...newActivity, title: e.target.value })} /></div>
+            <div className="space-y-1"><Label>Description</Label><Textarea value={newActivity.description} onChange={(e) => setNewActivity({ ...newActivity, description: e.target.value })} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Type</Label><Select value={newActivity.activity_type} onValueChange={(v) => setNewActivity({ ...newActivity, activity_type: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PROFESSIONAL_ACTIVITY_TYPES.map((t) => <SelectItem key={t} value={t} className="capitalize">{t.replace(/_/g, ' ')}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-1"><Label>Level</Label><Select value={newActivity.level} onValueChange={(v) => setNewActivity({ ...newActivity, level: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PROFESSIONAL_ACTIVITY_LEVELS.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent></Select></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Organization</Label><Input value={newActivity.organization} onChange={(e) => setNewActivity({ ...newActivity, organization: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Academic Year</Label><Input value={newActivity.academic_year} onChange={(e) => setNewActivity({ ...newActivity, academic_year: e.target.value })} /></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Student Count</Label><Input type="number" value={newActivity.student_count} onChange={(e) => setNewActivity({ ...newActivity, student_count: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Prize Count</Label><Input type="number" value={newActivity.prize_count} onChange={(e) => setNewActivity({ ...newActivity, prize_count: e.target.value })} /></div>
             </div>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={handleAdd}>Add</Button></DialogFooter>

@@ -148,6 +148,22 @@ export interface C4Evidence {
   created_at: string;
 }
 
+export interface C4ProfessionalActivity {
+  id: string;
+  activity_type: string;
+  title: string;
+  description: string | null;
+  organization: string | null;
+  level: string | null;
+  event_date: string | null;
+  outcome: string | null;
+  student_count: number;
+  prize_count: number;
+  academic_year: string | null;
+  evidence_url: string | null;
+  created_at: string;
+}
+
 // Fetch functions
 export async function fetchStudents(): Promise<C4Student[]> {
   const { data, error } = await supabase
@@ -236,6 +252,15 @@ export async function fetchEvidence(): Promise<C4Evidence[]> {
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data as C4Evidence[];
+}
+
+export async function fetchProfessionalActivities(): Promise<C4ProfessionalActivity[]> {
+  const { data, error } = await supabase
+    .from('c4_professional_activities')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data as C4ProfessionalActivity[];
 }
 
 // CRUD operations
@@ -388,6 +413,21 @@ export async function updateEvidence(id: string, data: Partial<C4Evidence>): Pro
 
 export async function deleteEvidence(id: string): Promise<void> {
   const { error } = await supabase.from('c4_evidence').delete().eq('id', id);
+  if (error) throw error;
+}
+
+export async function insertProfessionalActivity(data: Partial<C4ProfessionalActivity>): Promise<C4ProfessionalActivity> {
+  const { data: result, error } = await supabase
+    .from('c4_professional_activities')
+    .insert(data)
+    .select()
+    .single();
+  if (error) throw error;
+  return result as C4ProfessionalActivity;
+}
+
+export async function deleteProfessionalActivity(id: string): Promise<void> {
+  const { error } = await supabase.from('c4_professional_activities').delete().eq('id', id);
   if (error) throw error;
 }
 
@@ -550,5 +590,234 @@ export function computeAnalytics(
     evidencePending,
     evidenceVerified,
     readinessScore,
+  };
+}
+
+// ===================== NBA SCORING ENGINE (4.1 - 4.6, 150 marks) =====================
+
+export interface NBASubScore {
+  key: string;
+  title: string;
+  maxMarks: number;
+  earnedMarks: number;
+  percentage: number;
+  status: 'complete' | 'partial' | 'incomplete';
+  description: string;
+  dataPoints: { label: string; value: string }[];
+}
+
+export interface NBAScore {
+  subScores: NBASubScore[];
+  totalEarned: number;
+  totalMax: number;
+  overallPercentage: number;
+  // 4.1
+  enrolmentRatio: number;
+  sanctionedSeats: number;
+  admittedStudents: number;
+  // 4.2
+  successRateWithoutBacklog: number;
+  successRateWithBacklog: number;
+  // 4.3
+  apiThirdYear: number;
+  apiSecondYear: number;
+  // 4.5
+  placementPercentage: number;
+  higherStudiesPercentage: number;
+  entrepreneurshipPercentage: number;
+  combinedProgressionPercentage: number;
+  finalYearStudents: number;
+  // 4.6
+  professionalActivityCount: number;
+}
+
+export function computeNBAScore(
+  students: C4Student[],
+  placements: C4Placement[],
+  higherStudies: C4HigherStudies[],
+  entrepreneurship: C4Entrepreneurship[],
+  academicRecords: C4AcademicRecord[],
+  professionalActivities: C4ProfessionalActivity[],
+  evidence: C4Evidence[]
+): NBAScore {
+  const years = ['2022-23', '2023-24', '2024-25'];
+  const batchesByYear: Record<string, number> = { '2022-23': 2020, '2023-24': 2021, '2024-25': 2022 };
+  const completedStudents = students.filter((s) => s.status === 'completed');
+  const finalYearStudents = students.filter((s) => s.status === 'completed' || (s.status === 'active' && s.current_semester >= 8));
+
+  // ---- 4.1 Enrolment Ratio (20 marks) ----
+  const sanctionedSeats = 120;
+  let totalAdmitted = 0;
+  let yearCount = 0;
+  years.forEach((y) => {
+    const batchYear = batchesByYear[y];
+    const admitted = students.filter((s) => s.batch_year === batchYear).length;
+    if (admitted > 0) { totalAdmitted += admitted; yearCount++; }
+  });
+  const avgAdmitted = yearCount > 0 ? totalAdmitted / yearCount : 0;
+  const enrolmentRatio = sanctionedSeats > 0 ? (avgAdmitted / sanctionedSeats) * 100 : 0;
+  const enrolmentMarks = Math.min((enrolmentRatio / 100) * 20, 20);
+
+  // ---- 4.2 Success Rate (40 marks = 25 without backlog + 15 with backlog) ----
+  const eligibleFinalYear = completedStudents.length > 0 ? completedStudents : finalYearStudents;
+  const successDenominator = eligibleFinalYear.length || 1;
+  const withoutBacklog = eligibleFinalYear.filter((s) => s.backlogs === 0).length;
+  const withBacklog = eligibleFinalYear.filter((s) => s.backlogs > 0 && s.backlogs <= 2).length;
+  const successRateWithoutBacklog = (withoutBacklog / successDenominator) * 100;
+  const successRateWithBacklog = (withBacklog / successDenominator) * 100;
+  const withoutBacklogMarks = Math.min((successRateWithoutBacklog / 100) * 25, 25);
+  const withBacklogMarks = Math.min((successRateWithBacklog / 100) * 15, 15);
+  const successMarks = withoutBacklogMarks + withBacklogMarks;
+
+  // ---- 4.3 API Third Year (15 marks) ----
+  // API = (Sum of SGPA of all students in 3rd year) / (Number of students * 10) * 100
+  const thirdYearStudents = students.filter((s) => s.current_semester === 5 || s.current_semester === 6);
+  let apiThirdYear = 0;
+  if (thirdYearStudents.length > 0) {
+    const thirdYearRecords = academicRecords.filter((r) =>
+      thirdYearStudents.some((s) => s.id === r.student_id) && (r.semester === 5 || r.semester === 6)
+    );
+    if (thirdYearRecords.length > 0) {
+      const totalSGPA = thirdYearRecords.reduce((sum, r) => sum + (r.sgpa || 0), 0);
+      apiThirdYear = (totalSGPA / (thirdYearRecords.length * 10)) * 100;
+    }
+  }
+  const apiThirdYearMarks = Math.min((apiThirdYear / 100) * 15, 15);
+
+  // ---- 4.4 API Second Year (15 marks) ----
+  const secondYearStudents = students.filter((s) => s.current_semester === 3 || s.current_semester === 4);
+  let apiSecondYear = 0;
+  if (secondYearStudents.length > 0) {
+    const secondYearRecords = academicRecords.filter((r) =>
+      secondYearStudents.some((s) => s.id === r.student_id) && (r.semester === 3 || r.semester === 4)
+    );
+    if (secondYearRecords.length > 0) {
+      const totalSGPA = secondYearRecords.reduce((sum, r) => sum + (r.sgpa || 0), 0);
+      apiSecondYear = (totalSGPA / (secondYearRecords.length * 10)) * 100;
+    }
+  }
+  const apiSecondYearMarks = Math.min((apiSecondYear / 100) * 15, 15);
+
+  // ---- 4.5 Placement, Higher Studies & Entrepreneurship (40 marks) ----
+  const finalYearCount = finalYearStudents.length || 1;
+  const placedStudents = new Set(placements.map((p) => p.student_id)).size;
+  const higherStudiesStudents = new Set(higherStudies.map((h) => h.student_id)).size;
+  const entrepStudents = new Set(entrepreneurship.map((e) => e.student_id)).size;
+  const placementPercentage = (placedStudents / finalYearCount) * 100;
+  const higherStudiesPercentage = (higherStudiesStudents / finalYearCount) * 100;
+  const entrepreneurshipPercentage = (entrepStudents / finalYearCount) * 100;
+  const combinedProgressionPercentage = placementPercentage + higherStudiesPercentage + entrepreneurshipPercentage;
+  // Combined % mapped to 40 marks: 80%+ => 40, linear scale
+  const progressionMarks = Math.min((combinedProgressionPercentage / 80) * 40, 40);
+
+  // ---- 4.6 Professional Activities (20 marks) ----
+  const societies = professionalActivities.filter((a) => a.activity_type === 'society_chapter').length;
+  const technicalEvents = professionalActivities.filter((a) => a.activity_type === 'technical_event').length;
+  const magazines = professionalActivities.filter((a) => a.activity_type === 'technical_magazine').length;
+  const competitions = professionalActivities.filter((a) => a.activity_type === 'inter_institution_competition').length;
+  const prizes = professionalActivities.filter((a) => a.activity_type === 'award_prize').length;
+  const totalActivities = societies + technicalEvents + magazines + competitions + prizes;
+  // Scoring: societies (6), events (5), magazines (3), competitions (4), prizes (2)
+  const paMarks = Math.min(
+    Math.min(societies / 2, 1) * 6 +
+    Math.min(technicalEvents / 3, 1) * 5 +
+    Math.min(magazines / 2, 1) * 3 +
+    Math.min(competitions / 3, 1) * 4 +
+    Math.min(prizes / 3, 1) * 2,
+    20
+  );
+
+  const subScores: NBASubScore[] = [
+    {
+      key: '4.1', title: 'Enrolment Ratio', maxMarks: 20, earnedMarks: enrolmentMarks,
+      percentage: enrolmentMarks / 20 * 100,
+      status: enrolmentMarks >= 16 ? 'complete' : enrolmentMarks >= 10 ? 'partial' : 'incomplete',
+      description: 'Average enrolment ratio across the latest three academic years',
+      dataPoints: [
+        { label: 'Sanctioned Seats', value: String(sanctionedSeats) },
+        { label: 'Avg Admitted (3 yrs)', value: avgAdmitted.toFixed(0) },
+        { label: 'Enrolment Ratio', value: `${enrolmentRatio.toFixed(1)}%` },
+      ],
+    },
+    {
+      key: '4.2', title: 'Success Rate in Stipulated Period', maxMarks: 40, earnedMarks: successMarks,
+      percentage: successMarks / 40 * 100,
+      status: successMarks >= 32 ? 'complete' : successMarks >= 20 ? 'partial' : 'incomplete',
+      description: 'Without backlogs (25 marks) + With backlogs (15 marks)',
+      dataPoints: [
+        { label: 'Without Backlog', value: `${successRateWithoutBacklog.toFixed(1)}% (${withoutBacklogMarks.toFixed(1)}/25)` },
+        { label: 'With Backlog', value: `${successRateWithBacklog.toFixed(1)}% (${withBacklogMarks.toFixed(1)}/15)` },
+        { label: 'Final Year Students', value: String(eligibleFinalYear.length) },
+      ],
+    },
+    {
+      key: '4.3', title: 'Academic Performance - Third Year', maxMarks: 15, earnedMarks: apiThirdYearMarks,
+      percentage: apiThirdYearMarks / 15 * 100,
+      status: apiThirdYearMarks >= 12 ? 'complete' : apiThirdYearMarks >= 8 ? 'partial' : 'incomplete',
+      description: 'Academic Performance Index for third-year students',
+      dataPoints: [
+        { label: 'API Third Year', value: `${apiThirdYear.toFixed(1)}%` },
+        { label: 'Third Year Students', value: String(thirdYearStudents.length) },
+      ],
+    },
+    {
+      key: '4.4', title: 'Academic Performance - Second Year', maxMarks: 15, earnedMarks: apiSecondYearMarks,
+      percentage: apiSecondYearMarks / 15 * 100,
+      status: apiSecondYearMarks >= 12 ? 'complete' : apiSecondYearMarks >= 8 ? 'partial' : 'incomplete',
+      description: 'Academic Performance Index for second-year students',
+      dataPoints: [
+        { label: 'API Second Year', value: `${apiSecondYear.toFixed(1)}%` },
+        { label: 'Second Year Students', value: String(secondYearStudents.length) },
+      ],
+    },
+    {
+      key: '4.5', title: 'Placement, Higher Studies & Entrepreneurship', maxMarks: 40, earnedMarks: progressionMarks,
+      percentage: progressionMarks / 40 * 100,
+      status: progressionMarks >= 32 ? 'complete' : progressionMarks >= 20 ? 'partial' : 'incomplete',
+      description: 'Combined placement + higher studies + entrepreneurship percentage',
+      dataPoints: [
+        { label: 'Placement %', value: `${placementPercentage.toFixed(1)}%` },
+        { label: 'Higher Studies %', value: `${higherStudiesPercentage.toFixed(1)}%` },
+        { label: 'Entrepreneurship %', value: `${entrepreneurshipPercentage.toFixed(1)}%` },
+        { label: 'Combined %', value: `${combinedProgressionPercentage.toFixed(1)}%` },
+      ],
+    },
+    {
+      key: '4.6', title: 'Professional Activities', maxMarks: 20, earnedMarks: paMarks,
+      percentage: paMarks / 20 * 100,
+      status: paMarks >= 16 ? 'complete' : paMarks >= 10 ? 'partial' : 'incomplete',
+      description: 'Societies, technical events, magazines, inter-institution competitions, prizes',
+      dataPoints: [
+        { label: 'Societies/Chapters', value: String(societies) },
+        { label: 'Technical Events', value: String(technicalEvents) },
+        { label: 'Magazines', value: String(magazines) },
+        { label: 'Competitions', value: String(competitions) },
+        { label: 'Prizes/Awards', value: String(prizes) },
+      ],
+    },
+  ];
+
+  const totalEarned = subScores.reduce((sum, s) => sum + s.earnedMarks, 0);
+  const totalMax = 150;
+  const overallPercentage = (totalEarned / totalMax) * 100;
+
+  return {
+    subScores,
+    totalEarned,
+    totalMax,
+    overallPercentage,
+    enrolmentRatio,
+    sanctionedSeats,
+    admittedStudents: avgAdmitted,
+    successRateWithoutBacklog,
+    successRateWithBacklog,
+    apiThirdYear,
+    apiSecondYear,
+    placementPercentage,
+    higherStudiesPercentage,
+    entrepreneurshipPercentage,
+    combinedProgressionPercentage,
+    finalYearStudents: finalYearStudents.length,
+    professionalActivityCount: totalActivities,
   };
 }
