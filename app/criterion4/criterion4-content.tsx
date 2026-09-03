@@ -56,11 +56,12 @@ import {
   C4Student, C4Placement, C4HigherStudies, C4Entrepreneurship,
   C4Achievement, C4MentorAllocation, C4MentoringSession,
   C4RemedialIntervention, C4Evidence, C4AcademicRecord,
-  C4ProfessionalActivity,
+  C4ProfessionalActivity, C4BatchMetrics, C4CalculationHistory,
   fetchStudents, fetchAcademicRecords, fetchPlacements, fetchHigherStudies,
   fetchEntrepreneurship, fetchAchievements, fetchMentorAllocations,
   fetchMentoringSessions, fetchRemedialInterventions, fetchEvidence,
-  fetchProfessionalActivities,
+  fetchProfessionalActivities, fetchBatchMetrics, fetchCalculationHistory,
+  upsertBatchMetrics, deleteBatchMetrics, insertCalculationHistory,
   insertStudent, updateStudent, deleteStudent,
   insertPlacement, deletePlacement,
   insertHigherStudies, deleteHigherStudies,
@@ -109,6 +110,7 @@ export function Criterion4Content() {
           <TabsTrigger value="progression" className="text-xs sm:text-sm"><Briefcase className="mr-1 h-4 w-4" />Progression</TabsTrigger>
           <TabsTrigger value="achievements" className="text-xs sm:text-sm"><Trophy className="mr-1 h-4 w-4" />Achievements</TabsTrigger>
           <TabsTrigger value="professional" className="text-xs sm:text-sm"><Network className="mr-1 h-4 w-4" />Professional</TabsTrigger>
+          <TabsTrigger value="calculation" className="text-xs sm:text-sm"><ClipboardList className="mr-1 h-4 w-4" />NBA Calculation</TabsTrigger>
           <TabsTrigger value="mentoring" className="text-xs sm:text-sm"><HeartHandshake className="mr-1 h-4 w-4" />Mentoring</TabsTrigger>
           <TabsTrigger value="evidence" className="text-xs sm:text-sm"><FileCheck className="mr-1 h-4 w-4" />Evidence</TabsTrigger>
           <TabsTrigger value="reports" className="text-xs sm:text-sm"><FileText className="mr-1 h-4 w-4" />Reports</TabsTrigger>
@@ -120,6 +122,7 @@ export function Criterion4Content() {
         <TabsContent value="progression"><ProgressionTab /></TabsContent>
         <TabsContent value="achievements"><AchievementsTab /></TabsContent>
         <TabsContent value="professional"><ProfessionalTab /></TabsContent>
+        <TabsContent value="calculation"><CalculationTab /></TabsContent>
         <TabsContent value="mentoring"><MentoringTab /></TabsContent>
         <TabsContent value="evidence"><EvidenceTab /></TabsContent>
         <TabsContent value="reports"><ReportsTab /></TabsContent>
@@ -137,13 +140,13 @@ function DashboardTab() {
   useEffect(() => {
     async function load() {
       try {
-        const [students, placements, higherStudies, entrepreneurship, achievements, mentors, remedial, evidence, academicRecords, profActivities] = await Promise.all([
+        const [students, placements, higherStudies, entrepreneurship, achievements, mentors, remedial, evidence, profActivities, batchMetrics] = await Promise.all([
           fetchStudents(), fetchPlacements(), fetchHigherStudies(), fetchEntrepreneurship(),
           fetchAchievements(), fetchMentorAllocations(), fetchRemedialInterventions(), fetchEvidence(),
-          fetchAcademicRecords(), fetchProfessionalActivities(),
+          fetchProfessionalActivities(), fetchBatchMetrics(),
         ]);
         setAnalytics(computeAnalytics(students, placements, higherStudies, entrepreneurship, achievements, mentors, remedial, evidence));
-        setNbaScore(computeNBAScore(students, placements, higherStudies, entrepreneurship, academicRecords, profActivities, evidence));
+        setNbaScore(computeNBAScore(students, placements, higherStudies, entrepreneurship, [], profActivities, batchMetrics));
       } catch (err) {
         console.error('Failed to load analytics:', err);
       } finally {
@@ -299,51 +302,45 @@ function DashboardTab() {
         ))}
       </div>
 
-      {/* 3-Year Comparison Charts */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+      {/* Warnings */}
+      {nbaScore.warnings.length > 0 && (
+        <Card className="border-warning/40">
           <CardHeader>
-            <CardTitle>Enrolment &amp; Success Rate (3-Year)</CardTitle>
-            <CardDescription>Enrolment ratio and success rate comparison</CardDescription>
+            <CardTitle className="text-base flex items-center gap-2"><AlertCircle className="h-4 w-4 text-warning" />Data Warnings &amp; Missing Information</CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={chartConfig} className="h-64">
-              <BarChart data={[
-                { year: '2022-23', Enrolment: nbaScore.enrolmentRatio, Success: nbaScore.successRateWithoutBacklog },
-                { year: '2023-24', Enrolment: nbaScore.enrolmentRatio, Success: nbaScore.successRateWithoutBacklog },
-                { year: '2024-25', Enrolment: nbaScore.enrolmentRatio, Success: nbaScore.successRateWithoutBacklog },
-              ]}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis dataKey="year" className="text-xs" />
-                <YAxis className="text-xs" />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Legend />
-                <Bar dataKey="Enrolment" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Success" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ChartContainer>
+            <ul className="space-y-1.5">
+              {nbaScore.warnings.map((w, i) => (
+                <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
+                  <AlertCircle className="h-3.5 w-3.5 text-warning mt-0.5 flex-shrink-0" />
+                  <span>{w}</span>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
+      )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Placement &amp; Progression (3-Year)</CardTitle>
-            <CardDescription>Placement, higher studies, and entrepreneurship trends</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ChartContainer config={chartConfig} className="h-64">
-              <AreaChart data={analytics.placementTrend}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis dataKey="year" className="text-xs" />
-                <YAxis className="text-xs" />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Legend />
-                <Area dataKey="placed" stroke="hsl(var(--chart-1))" fill="hsl(var(--chart-1))" fillOpacity={0.3} />
-              </AreaChart>
-            </ChartContainer>
-          </CardContent>
-        </Card>
-      </div>
+      {/* Sub-Criteria Marks Bar Chart */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Sub-Criteria Marks Distribution</CardTitle>
+          <CardDescription>Earned vs maximum marks per sub-criterion</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ChartContainer config={chartConfig} className="h-64">
+            <BarChart data={nbaScore.subScores.map((s) => ({ key: s.key, Earned: s.earnedMarks, Maximum: s.maxMarks }))}>
+              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+              <XAxis dataKey="key" className="text-xs" />
+              <YAxis className="text-xs" />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Legend />
+              <Bar dataKey="Maximum" fill="hsl(var(--muted))" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Earned" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ChartContainer>
+        </CardContent>
+      </Card>
 
       {/* CGPA Distribution */}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -1362,6 +1359,328 @@ function ProfessionalTab() {
             </div>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={handleAdd}>Add</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ===================== NBA CALCULATION TAB =====================
+function CalculationTab() {
+  const [batchMetrics, setBatchMetrics] = useState<C4BatchMetrics[]>([]);
+  const [profActivities, setProfActivities] = useState<C4ProfessionalActivity[]>([]);
+  const [history, setHistory] = useState<C4CalculationHistory[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editMetrics, setEditMetrics] = useState<C4BatchMetrics | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const { toast } = useToast();
+
+  const emptyForm = {
+    academic_year: '2024-25', batch_year: '2022', sanctioned_seats: '120',
+    admitted_students: '0', lateral_entry: '0',
+    graduated_without_backlog: '0', graduated_within_duration: '0',
+    third_year_gpa_sum: '0', third_year_students_appeared: '0', third_year_students_successful: '0',
+    second_year_gpa_sum: '0', second_year_students_appeared: '0', second_year_students_successful: '0',
+    final_year_total: '0', students_placed: '0', students_higher_studies: '0', students_entrepreneur: '0',
+  };
+  const [form, setForm] = useState(emptyForm);
+
+  const load = useCallback(async () => {
+    try {
+      const [bm, pa, hist] = await Promise.all([fetchBatchMetrics(), fetchProfessionalActivities(), fetchCalculationHistory()]);
+      setBatchMetrics(bm); setProfActivities(pa); setHistory(hist);
+    } catch (err) { console.error(err); } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (loading) return <div className="flex items-center justify-center py-20 text-muted-foreground">Loading calculation data...</div>;
+
+  const nbaScore = computeNBAScore([], [], [], [], [], profActivities, batchMetrics);
+
+  const handleSave = async () => {
+    try {
+      await upsertBatchMetrics({
+        academic_year: form.academic_year,
+        batch_year: parseInt(form.batch_year),
+        sanctioned_seats: parseInt(form.sanctioned_seats) || 0,
+        admitted_students: parseInt(form.admitted_students) || 0,
+        lateral_entry: parseInt(form.lateral_entry) || 0,
+        graduated_without_backlog: parseInt(form.graduated_without_backlog) || 0,
+        graduated_within_duration: parseInt(form.graduated_within_duration) || 0,
+        third_year_gpa_sum: parseFloat(form.third_year_gpa_sum) || 0,
+        third_year_students_appeared: parseInt(form.third_year_students_appeared) || 0,
+        third_year_students_successful: parseInt(form.third_year_students_successful) || 0,
+        second_year_gpa_sum: parseFloat(form.second_year_gpa_sum) || 0,
+        second_year_students_appeared: parseInt(form.second_year_students_appeared) || 0,
+        second_year_students_successful: parseInt(form.second_year_students_successful) || 0,
+        final_year_total: parseInt(form.final_year_total) || 0,
+        students_placed: parseInt(form.students_placed) || 0,
+        students_higher_studies: parseInt(form.students_higher_studies) || 0,
+        students_entrepreneur: parseInt(form.students_entrepreneur) || 0,
+      });
+      toast({ title: 'Batch metrics saved' });
+      setAddOpen(false); setForm(emptyForm);
+      load();
+    } catch (err) {
+      toast({ title: 'Error', description: 'Failed to save batch metrics', variant: 'destructive' });
+    }
+  };
+
+  const handleEdit = (m: C4BatchMetrics) => {
+    setEditMetrics(m);
+    setForm({
+      academic_year: m.academic_year, batch_year: String(m.batch_year),
+      sanctioned_seats: String(m.sanctioned_seats), admitted_students: String(m.admitted_students),
+      lateral_entry: String(m.lateral_entry), graduated_without_backlog: String(m.graduated_without_backlog),
+      graduated_within_duration: String(m.graduated_within_duration),
+      third_year_gpa_sum: String(m.third_year_gpa_sum), third_year_students_appeared: String(m.third_year_students_appeared),
+      third_year_students_successful: String(m.third_year_students_successful),
+      second_year_gpa_sum: String(m.second_year_gpa_sum), second_year_students_appeared: String(m.second_year_students_appeared),
+      second_year_students_successful: String(m.second_year_students_successful),
+      final_year_total: String(m.final_year_total), students_placed: String(m.students_placed),
+      students_higher_studies: String(m.students_higher_studies), students_entrepreneur: String(m.students_entrepreneur),
+    });
+    setAddOpen(true);
+  };
+
+  const handleSaveCalculation = async () => {
+    try {
+      await insertCalculationHistory({
+        criterion_key: '4',
+        total_earned: nbaScore.totalEarned,
+        total_max: nbaScore.totalMax,
+        sub_scores: nbaScore.subScores as unknown as Record<string, unknown>,
+        calculated_by: 'NBA Coordinator',
+        notes: `Overall: ${nbaScore.overallPercentage.toFixed(1)}%`,
+      });
+      toast({ title: 'Calculation saved to audit trail' });
+      load();
+    } catch (err) {
+      toast({ title: 'Error', description: 'Failed to save calculation', variant: 'destructive' });
+    }
+  };
+
+  const numField = (key: keyof typeof form, label: string) => (
+    <div className="space-y-1">
+      <Label className="text-xs">{label}</Label>
+      <Input type="number" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="h-8 text-sm" />
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      {/* Live Score Preview */}
+      <Card className="border-2 border-primary/20">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2"><ClipboardList className="h-5 w-5 text-primary" />Live NBA Score Preview</CardTitle>
+              <CardDescription>Auto-calculated from batch metrics using official NBA formulas</CardDescription>
+            </div>
+            <Button size="sm" onClick={handleSaveCalculation}><Bookmark className="mr-1 h-4 w-4" />Save to Audit Trail</Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="mb-4 flex items-center gap-4">
+            <div className="text-3xl font-bold text-primary">{nbaScore.totalEarned.toFixed(1)}</div>
+            <div className="text-muted-foreground">/ {nbaScore.totalMax} marks ({nbaScore.overallPercentage.toFixed(1)}%)</div>
+            <Progress value={nbaScore.overallPercentage} className="flex-1 h-3" />
+          </div>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Key</TableHead><TableHead>Sub-Criteria</TableHead>
+                  <TableHead className="text-center">Max</TableHead><TableHead className="text-center">Earned</TableHead>
+                  <TableHead className="text-center">Formula Result</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {nbaScore.subScores.map((s) => (
+                  <TableRow key={s.key}>
+                    <TableCell className="font-bold text-primary">{s.key}</TableCell>
+                    <TableCell className="font-medium">{s.title}</TableCell>
+                    <TableCell className="text-center">{s.maxMarks}</TableCell>
+                    <TableCell className="text-center font-bold">{s.earnedMarks.toFixed(1)}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {s.dataPoints.map((dp, i) => <span key={i} className="mr-2">{dp.label}: {dp.value}</span>)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {nbaScore.warnings.length > 0 && (
+            <div className="mt-4 rounded-lg border border-warning/40 bg-warning/5 p-3">
+              <p className="text-sm font-medium text-warning mb-1">Warnings</p>
+              <ul className="space-y-0.5">
+                {nbaScore.warnings.map((w, i) => <li key={i} className="text-xs text-muted-foreground">{w}</li>)}
+              </ul>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Batch Metrics Table */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Batch Metrics Data Entry</h2>
+          <p className="text-sm text-muted-foreground">Enter per-batch data for NBA formula calculations (4.1 - 4.5)</p>
+        </div>
+        <Button size="sm" onClick={() => { setForm(emptyForm); setEditMetrics(null); setAddOpen(true); }}><Plus className="mr-1 h-4 w-4" />Add Batch</Button>
+      </div>
+
+      <Card>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Academic Year</TableHead><TableHead>Batch</TableHead>
+                  <TableHead className="text-center">Sanctioned</TableHead><TableHead className="text-center">Admitted</TableHead>
+                  <TableHead className="text-center">Lateral</TableHead><TableHead className="text-center">Grad (No Backlog)</TableHead>
+                  <TableHead className="text-center">Grad (In Duration)</TableHead><TableHead className="text-center">3rd Yr GPA Sum</TableHead>
+                  <TableHead className="text-center">3rd Yr Appeared</TableHead><TableHead className="text-center">3rd Yr Success</TableHead>
+                  <TableHead className="text-center">2nd Yr GPA Sum</TableHead><TableHead className="text-center">2nd Yr Appeared</TableHead>
+                  <TableHead className="text-center">2nd Yr Success</TableHead>
+                  <TableHead className="text-center">Final Yr Total</TableHead><TableHead className="text-center">Placed</TableHead>
+                  <TableHead className="text-center">Higher Studies</TableHead><TableHead className="text-center">Entrepreneur</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {batchMetrics.map((m) => (
+                  <TableRow key={m.id} className="hover:bg-muted/50">
+                    <TableCell className="font-medium">{m.academic_year}</TableCell>
+                    <TableCell>{m.batch_year}</TableCell>
+                    <TableCell className="text-center">{m.sanctioned_seats}</TableCell>
+                    <TableCell className="text-center">{m.admitted_students}</TableCell>
+                    <TableCell className="text-center">{m.lateral_entry}</TableCell>
+                    <TableCell className="text-center">{m.graduated_without_backlog}</TableCell>
+                    <TableCell className="text-center">{m.graduated_within_duration}</TableCell>
+                    <TableCell className="text-center">{m.third_year_gpa_sum.toFixed(1)}</TableCell>
+                    <TableCell className="text-center">{m.third_year_students_appeared}</TableCell>
+                    <TableCell className="text-center">{m.third_year_students_successful}</TableCell>
+                    <TableCell className="text-center">{m.second_year_gpa_sum.toFixed(1)}</TableCell>
+                    <TableCell className="text-center">{m.second_year_students_appeared}</TableCell>
+                    <TableCell className="text-center">{m.second_year_students_successful}</TableCell>
+                    <TableCell className="text-center">{m.final_year_total}</TableCell>
+                    <TableCell className="text-center">{m.students_placed}</TableCell>
+                    <TableCell className="text-center">{m.students_higher_studies}</TableCell>
+                    <TableCell className="text-center">{m.students_entrepreneur}</TableCell>
+                    <TableCell>
+                      <div className="flex gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => handleEdit(m)}><Eye className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="sm" onClick={() => { deleteBatchMetrics(m.id).then(load); toast({ title: 'Batch metrics deleted' }); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {batchMetrics.length === 0 && <div className="py-10 text-center text-muted-foreground">No batch metrics. Add batch data to calculate NBA scores.</div>}
+        </CardContent>
+      </Card>
+
+      {/* Calculation History / Audit Trail */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Clock className="h-5 w-5 text-primary" />Calculation History (Audit Trail)</CardTitle>
+          <CardDescription>Saved NBA score calculations with timestamps</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead><TableHead>Criterion</TableHead>
+                  <TableHead className="text-center">Earned</TableHead><TableHead className="text-center">Max</TableHead>
+                  <TableHead className="text-center">%</TableHead><TableHead>By</TableHead><TableHead>Notes</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {history.map((h) => (
+                  <TableRow key={h.id}>
+                    <TableCell className="text-xs">{new Date(h.created_at).toLocaleString()}</TableCell>
+                    <TableCell className="font-medium">Criterion {h.criterion_key}</TableCell>
+                    <TableCell className="text-center font-bold text-primary">{Number(h.total_earned).toFixed(1)}</TableCell>
+                    <TableCell className="text-center">{h.total_max}</TableCell>
+                    <TableCell className="text-center">{((Number(h.total_earned) / h.total_max) * 100).toFixed(1)}%</TableCell>
+                    <TableCell className="text-sm">{h.calculated_by ?? '-'}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{h.notes ?? '-'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {history.length === 0 && <div className="py-10 text-center text-muted-foreground">No saved calculations yet. Click &quot;Save to Audit Trail&quot; to record a calculation.</div>}
+        </CardContent>
+      </Card>
+
+      {/* Add/Edit Dialog */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editMetrics ? 'Edit Batch Metrics' : 'Add Batch Metrics'}</DialogTitle>
+            <DialogDescription>Enter data for one academic year/batch. Used for 4.1-4.5 calculations.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Academic Year *</Label><Input value={form.academic_year} onChange={(e) => setForm({ ...form, academic_year: e.target.value })} placeholder="2024-25" /></div>
+              <div className="space-y-1"><Label>Batch Year *</Label><Input type="number" value={form.batch_year} onChange={(e) => setForm({ ...form, batch_year: e.target.value })} /></div>
+            </div>
+
+            <div className="rounded-lg border p-3 space-y-3">
+              <p className="text-sm font-medium">4.1 Enrolment Ratio</p>
+              <div className="grid grid-cols-3 gap-3">
+                {numField('sanctioned_seats', 'Sanctioned Seats')}
+                {numField('admitted_students', 'Admitted Students')}
+                {numField('lateral_entry', 'Lateral Entry')}
+              </div>
+            </div>
+
+            <div className="rounded-lg border p-3 space-y-3">
+              <p className="text-sm font-medium">4.2 Success Rate</p>
+              <div className="grid grid-cols-2 gap-3">
+                {numField('graduated_without_backlog', 'Graduated Without Backlog')}
+                {numField('graduated_within_duration', 'Graduated Within Duration')}
+              </div>
+            </div>
+
+            <div className="rounded-lg border p-3 space-y-3">
+              <p className="text-sm font-medium">4.3 Third Year Academic Performance</p>
+              <div className="grid grid-cols-3 gap-3">
+                {numField('third_year_gpa_sum', 'GPA Sum (all students)')}
+                {numField('third_year_students_appeared', 'Students Appeared')}
+                {numField('third_year_students_successful', 'Students Successful')}
+              </div>
+            </div>
+
+            <div className="rounded-lg border p-3 space-y-3">
+              <p className="text-sm font-medium">4.4 Second Year Academic Performance</p>
+              <div className="grid grid-cols-3 gap-3">
+                {numField('second_year_gpa_sum', 'GPA Sum (all students)')}
+                {numField('second_year_students_appeared', 'Students Appeared')}
+                {numField('second_year_students_successful', 'Students Successful')}
+              </div>
+            </div>
+
+            <div className="rounded-lg border p-3 space-y-3">
+              <p className="text-sm font-medium">4.5 Placement, Higher Studies &amp; Entrepreneurship</p>
+              <div className="grid grid-cols-4 gap-3">
+                {numField('final_year_total', 'Final Year Total (N)')}
+                {numField('students_placed', 'Placed (x)')}
+                {numField('students_higher_studies', 'Higher Studies (y)')}
+                {numField('students_entrepreneur', 'Entrepreneurs (z)')}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button onClick={handleSave}>{editMetrics ? 'Update' : 'Add'}</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
