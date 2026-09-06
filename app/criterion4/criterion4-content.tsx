@@ -50,7 +50,7 @@ import {
   Plus, Search, FileText, Trash2, Eye, ChevronRight, Building2,
   Rocket, HeartHandshake, Lightbulb, ShieldCheck, FileCheck,
   PieChart as PieIcon, BarChart3, Star, Trophy, Medal, FileSpreadsheet,
-  Bookmark, Share2, ClipboardList, Network, Newspaper, Trophy as TrophyIcon,
+  Bookmark, Share2, ClipboardList, Network, Newspaper,
 } from 'lucide-react';
 import {
   C4Student, C4Placement, C4HigherStudies, C4Entrepreneurship,
@@ -1227,7 +1227,7 @@ function ProfessionalTab() {
   const [addOpen, setAddOpen] = useState(false);
   const [typeFilter, setTypeFilter] = useState('all');
   const [newActivity, setNewActivity] = useState({
-    activity_type: 'society_chapter', title: '', description: '', organization: '',
+    activity_type: 'society_chapter', sub_category: 'society', scope: 'within_state', title: '', description: '', organization: '',
     level: 'College', student_count: '0', prize_count: '0', academic_year: '2024-25',
   });
   const { toast } = useToast();
@@ -1247,7 +1247,7 @@ function ProfessionalTab() {
 
   const typeIcons: Record<string, typeof Network> = {
     society_chapter: Network, technical_event: Trophy, technical_magazine: Newspaper,
-    inter_institution_competition: TrophyIcon, award_prize: Medal,
+    inter_institution_competition: Trophy, award_prize: Medal,
   };
 
   const handleAdd = async () => {
@@ -1258,6 +1258,8 @@ function ProfessionalTab() {
     try {
       await insertProfessionalActivity({
         activity_type: newActivity.activity_type,
+        sub_category: newActivity.sub_category,
+        scope: newActivity.scope,
         title: newActivity.title,
         description: newActivity.description || null,
         organization: newActivity.organization || null,
@@ -1268,7 +1270,7 @@ function ProfessionalTab() {
       });
       toast({ title: 'Professional activity added' });
       setAddOpen(false);
-      setNewActivity({ activity_type: 'society_chapter', title: '', description: '', organization: '', level: 'College', student_count: '0', prize_count: '0', academic_year: '2024-25' });
+      setNewActivity({ activity_type: 'society_chapter', sub_category: 'society', scope: 'within_state', title: '', description: '', organization: '', level: 'College', student_count: '0', prize_count: '0', academic_year: '2024-25' });
       load();
     } catch (err) {
       toast({ title: 'Error', description: 'Failed to add activity', variant: 'destructive' });
@@ -1287,7 +1289,7 @@ function ProfessionalTab() {
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><Network className="h-4 w-4 text-primary" />Societies</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold text-primary">{societies}</div></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><Trophy className="h-4 w-4 text-chart-1" />Events</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{events}</div></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><Newspaper className="h-4 w-4 text-chart-2" />Magazines</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{magazines}</div></CardContent></Card>
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><TrophyIcon className="h-4 w-4 text-chart-3" />Competitions</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{competitions}</div></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><Trophy className="h-4 w-4 text-chart-3" />Competitions</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{competitions}</div></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-1"><Medal className="h-4 w-4 text-success" />Prizes</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold text-success">{prizes}</div></CardContent></Card>
       </div>
 
@@ -1339,16 +1341,19 @@ function ProfessionalTab() {
       </div>
       {filtered.length === 0 && <div className="py-10 text-center text-muted-foreground">No professional activities found</div>}
 
-      <Dialog open={addOpen} onValueChange={setAddOpen}>
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Add Professional Activity</DialogTitle><DialogDescription>For NBA Criterion 4.6 - Professional Activities</DialogDescription></DialogHeader>
           <div className="space-y-3 py-4">
             <div className="space-y-1"><Label>Title *</Label><Input value={newActivity.title} onChange={(e) => setNewActivity({ ...newActivity, title: e.target.value })} /></div>
             <div className="space-y-1"><Label>Description</Label><Textarea value={newActivity.description} onChange={(e) => setNewActivity({ ...newActivity, description: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1"><Label>Type</Label><Select value={newActivity.activity_type} onValueChange={(v) => setNewActivity({ ...newActivity, activity_type: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PROFESSIONAL_ACTIVITY_TYPES.map((t) => <SelectItem key={t} value={t} className="capitalize">{t.replace(/_/g, ' ')}</SelectItem>)}</SelectContent></Select></div>
-              <div className="space-y-1"><Label>Level</Label><Select value={newActivity.level} onValueChange={(v) => setNewActivity({ ...newActivity, level: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PROFESSIONAL_ACTIVITY_LEVELS.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-1"><Label>Type</Label><Select value={newActivity.activity_type} onValueChange={(v) => setNewActivity({ ...newActivity, activity_type: v, sub_category: v === 'society_chapter' ? 'society' : v === 'technical_event' ? 'engineering_event' : v === 'technical_magazine' ? 'magazine' : v === 'inter_institution_competition' ? 'within_state' : 'prize' })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PROFESSIONAL_ACTIVITY_TYPES.map((t) => <SelectItem key={t} value={t} className="capitalize">{t.replace(/_/g, ' ')}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-1"><Label>Level</Label><Select value={newActivity.level} onValueChange={(v) => setNewActivity({ ...newActivity, level: v, scope: v === 'National' || v === 'International' ? 'outside_state' : 'within_state' })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PROFESSIONAL_ACTIVITY_LEVELS.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent></Select></div>
             </div>
+            <div className="space-y-1"><Label>NBA Activity Category</Label><Select value={newActivity.sub_category} onValueChange={(v) => setNewActivity({ ...newActivity, sub_category: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
+              <SelectItem value="society">Society / Chapter</SelectItem><SelectItem value="engineering_event">Engineering Event</SelectItem><SelectItem value="magazine">Technical Publication / Magazine</SelectItem><SelectItem value="within_state">Inter-institute: Within State</SelectItem><SelectItem value="outside_state">Inter-institute: Outside State</SelectItem><SelectItem value="prize">Prize / Award</SelectItem>
+            </SelectContent></Select></div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1"><Label>Organization</Label><Input value={newActivity.organization} onChange={(e) => setNewActivity({ ...newActivity, organization: e.target.value })} /></div>
               <div className="space-y-1"><Label>Academic Year</Label><Input value={newActivity.academic_year} onChange={(e) => setNewActivity({ ...newActivity, academic_year: e.target.value })} /></div>
@@ -2031,25 +2036,29 @@ function ReportsTab() {
   const [students, setStudents] = useState<C4Student[]>([]);
   const [placements, setPlacements] = useState<(C4Placement & { student?: C4Student })[]>([]);
   const [achievements, setAchievements] = useState<(C4Achievement & { student?: C4Student })[]>([]);
+  const [nbaScore, setNbaScore] = useState<NBAScore | null>(null);
+  const [batchMetrics, setBatchMetrics] = useState<C4BatchMetrics[]>([]);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
   useEffect(() => {
     async function load() {
       try {
-        const [s, p, h, e, a, m, r, ev] = await Promise.all([
+        const [s, p, h, e, a, m, r, ev, pa, bm] = await Promise.all([
           fetchStudents(), fetchPlacements(), fetchHigherStudies(), fetchEntrepreneurship(),
           fetchAchievements(), fetchMentorAllocations(), fetchRemedialInterventions(), fetchEvidence(),
+          fetchProfessionalActivities(), fetchBatchMetrics(),
         ]);
-        setStudents(s); setPlacements(p); setAchievements(a);
+        setStudents(s); setPlacements(p); setAchievements(a); setBatchMetrics(bm);
         setAnalytics(computeAnalytics(s, p, h, e, a, m, r, ev));
+        setNbaScore(computeNBAScore(s, p, h, e, [], pa, bm));
       } catch (err) { console.error(err); } finally { setLoading(false); }
     }
     load();
   }, []);
 
   if (loading) return <div className="flex items-center justify-center py-20 text-muted-foreground">Loading report data...</div>;
-  if (!analytics) return <div className="text-center py-20 text-muted-foreground">Failed to load data</div>;
+  if (!analytics || !nbaScore) return <div className="text-center py-20 text-muted-foreground">Failed to load data</div>;
 
   const handleExportExcel = () => {
     const wb = XLSX.utils.book_new();
@@ -2072,9 +2081,12 @@ function ReportsTab() {
       { Metric: 'Active Mentorships', Value: analytics.mentoringActiveCount },
       { Metric: 'Evidence Pending', Value: analytics.evidencePending },
       { Metric: 'Evidence Verified', Value: analytics.evidenceVerified },
-      { Metric: 'Readiness Score', Value: `${analytics.readinessScore.toFixed(0)}%` },
+      { Metric: 'NBA Criterion 4 Score', Value: `${nbaScore.totalEarned.toFixed(1)} / ${nbaScore.totalMax}` },
+      { Metric: 'NBA Progress', Value: `${nbaScore.overallPercentage.toFixed(1)}%` },
+      ...nbaScore.subScores.map((s) => ({ Metric: `${s.key} ${s.title}`, Value: `${s.earnedMarks.toFixed(1)} / ${s.maxMarks}` })),
     ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Summary');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'NBA Scorecard');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(batchMetrics), 'Batch Metrics');
 
     // Students sheet
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(students.map((s) => ({
@@ -2099,16 +2111,12 @@ function ReportsTab() {
     toast({ title: 'Report exported', description: 'Excel report downloaded successfully' });
   };
 
-  const reportSections = [
-    { key: '4.1', title: 'Student Strength', desc: 'Total enrollment, batch-wise and department-wise distribution', status: 'Complete' },
-    { key: '4.2', title: 'Academic Performance', desc: 'SGPA/CGPA, pass/fail percentage, semester-wise trends', status: 'Complete' },
-    { key: '4.3a', title: 'Placement', desc: 'Placement percentage, company-wise data, package trends', status: 'Complete' },
-    { key: '4.3b', title: 'Higher Studies', desc: 'Students pursuing higher education, exam scores, institutions', status: 'Complete' },
-    { key: '4.3c', title: 'Entrepreneurship', desc: 'Student ventures, funding, sector distribution', status: 'Partial' },
-    { key: '4.4', title: 'Achievements', desc: 'Hackathons, awards, certifications, patents, research papers', status: 'Complete' },
-    { key: '4.5', title: 'Mentoring & Support', desc: 'Mentor-mentee allocation, remedial interventions, outcomes', status: 'Complete' },
-    { key: '4.6', title: 'Evidence', desc: 'Document verification status and evidence collection', status: 'In Progress' },
-  ];
+  const reportSections = nbaScore.subScores.map((s) => ({
+    key: s.key,
+    title: s.title,
+    desc: s.description,
+    status: s.status === 'complete' ? 'Complete' : s.status === 'partial' ? 'Partial' : 'Incomplete',
+  }));
 
   return (
     <div className="space-y-4">
@@ -2122,20 +2130,17 @@ function ReportsTab() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Report Summary</CardTitle>
-          <CardDescription>Key metrics for NBA Criterion 4 submission</CardDescription>
+          <CardTitle>NBA Criterion 4 Scorecard</CardTitle>
+          <CardDescription>Official Students&apos; Performance evaluation: {nbaScore.totalEarned.toFixed(1)} / {nbaScore.totalMax} marks</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: 'Total Students', value: analytics.totalStudents },
-              { label: 'Pass %', value: `${analytics.passPercentage.toFixed(1)}%` },
-              { label: 'Avg CGPA', value: analytics.averageCGPA.toFixed(2) },
-              { label: 'Placement %', value: `${analytics.placementPercentage.toFixed(1)}%` },
-              { label: 'Higher Studies %', value: `${analytics.higherStudiesPercentage.toFixed(1)}%` },
-              { label: 'Achievements', value: analytics.totalAchievements },
-              { label: 'Placements', value: analytics.totalPlacements },
-              { label: 'Readiness', value: `${analytics.readinessScore.toFixed(0)}%` },
+              { label: 'Total Score', value: `${nbaScore.totalEarned.toFixed(1)} / ${nbaScore.totalMax}` },
+              { label: 'Progress', value: `${nbaScore.overallPercentage.toFixed(1)}%` },
+              ...nbaScore.subScores.slice(0, 2).map((s) => ({ label: `${s.key} ${s.title}`, value: `${s.earnedMarks.toFixed(1)} / ${s.maxMarks}` })),
+              ...nbaScore.subScores.slice(2, 4).map((s) => ({ label: `${s.key} ${s.title}`, value: `${s.earnedMarks.toFixed(1)} / ${s.maxMarks}` })),
+              ...nbaScore.subScores.slice(4).map((s) => ({ label: `${s.key} ${s.title}`, value: `${s.earnedMarks.toFixed(1)} / ${s.maxMarks}` })),
             ].map((m, i) => (
               <div key={i} className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">{m.label}</p>
