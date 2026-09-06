@@ -17,6 +17,7 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Building2,
   Target,
   Brain,
@@ -32,7 +33,14 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
-const mainNavItems = [
+type NavItem = {
+  title: string;
+  href: string;
+  icon: typeof LayoutDashboard;
+  children?: { title: string; href: string; icon: typeof LayoutDashboard }[];
+};
+
+const mainNavItems: NavItem[] = [
   {
     title: 'Dashboard',
     href: '/dashboard',
@@ -52,11 +60,10 @@ const mainNavItems = [
     title: 'Students',
     href: '/students',
     icon: GraduationCap,
-  },
-  {
-    title: 'Criterion 4',
-    href: '/criterion4',
-    icon: ClipboardList,
+    children: [
+      { title: 'Student Directory', href: '/students', icon: Users },
+      { title: 'Criterion 4 - Performance', href: '/criterion4', icon: ClipboardList },
+    ],
   },
   {
     title: 'OBE Management',
@@ -109,6 +116,86 @@ const bottomNavItems = [
   },
 ];
 
+function NavItemRenderer({
+  item,
+  pathname,
+  collapsed,
+}: {
+  item: NavItem;
+  pathname: string;
+  collapsed: boolean;
+}) {
+  const isActive = pathname.startsWith(item.href);
+  const hasChildren = item.children && item.children.length > 0;
+  const childActive = hasChildren && item.children!.some((c) => pathname.startsWith(c.href));
+  const [expanded, setExpanded] = useState(childActive || isActive);
+
+  return (
+    <div>
+      <Tooltip key={item.href}>
+        <TooltipTrigger asChild>
+          {hasChildren ? (
+            <button
+              onClick={() => setExpanded(!expanded)}
+              className={cn(
+                'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                childActive
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+              )}
+            >
+              <item.icon className="h-5 w-5 shrink-0" />
+              {!collapsed && <span className="flex-1 text-left">{item.title}</span>}
+              {!collapsed && (
+                <ChevronDown className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')} />
+              )}
+            </button>
+          ) : (
+            <Link
+              href={item.href}
+              className={cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+              )}
+            >
+              <item.icon className="h-5 w-5 shrink-0" />
+              {!collapsed && <span>{item.title}</span>}
+            </Link>
+          )}
+        </TooltipTrigger>
+        {collapsed && (
+          <TooltipContent side="right">{item.title}</TooltipContent>
+        )}
+      </Tooltip>
+
+      {hasChildren && expanded && !collapsed && (
+        <div className="ml-4 mt-1 space-y-1 border-l pl-3">
+          {item.children!.map((child) => {
+            const childIsActive = pathname.startsWith(child.href);
+            return (
+              <Link
+                key={child.href}
+                href={child.href}
+                className={cn(
+                  'flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors',
+                  childIsActive
+                    ? 'bg-primary/10 font-medium text-primary'
+                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                )}
+              >
+                <child.icon className="h-4 w-4 shrink-0" />
+                <span>{child.title}</span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Sidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -139,30 +226,14 @@ export function Sidebar() {
 
           {/* Navigation */}
           <nav className="flex-1 space-y-1 overflow-y-auto p-2">
-            {mainNavItems.map((item) => {
-              const isActive = pathname.startsWith(item.href);
-              return (
-                <Tooltip key={item.href}>
-                  <TooltipTrigger asChild>
-                    <Link
-                      href={item.href}
-                      className={cn(
-                        'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                        isActive
-                          ? 'bg-primary text-primary-foreground'
-                          : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-                      )}
-                    >
-                      <item.icon className="h-5 w-5 shrink-0" />
-                      {!collapsed && <span>{item.title}</span>}
-                    </Link>
-                  </TooltipTrigger>
-                  {collapsed && (
-                    <TooltipContent side="right">{item.title}</TooltipContent>
-                  )}
-                </Tooltip>
-              );
-            })}
+            {mainNavItems.map((item) => (
+              <NavItemRenderer
+                key={item.href}
+                item={item}
+                pathname={pathname}
+                collapsed={collapsed}
+              />
+            ))}
           </nav>
 
           {/* Bottom Navigation */}
