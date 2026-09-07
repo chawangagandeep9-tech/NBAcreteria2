@@ -55,6 +55,10 @@ const mainNavItems: NavItem[] = [
     title: 'Faculty',
     href: '/faculty',
     icon: Users,
+    children: [
+      { title: 'Faculty Directory', href: '/faculty', icon: Users },
+      { title: 'Criterion 5 - Faculty', href: '/criterion5', icon: ClipboardList },
+    ],
   },
   {
     title: 'Students',
