@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import Link from 'next/link';
 import {
   Search,
   Plus,
@@ -62,6 +63,10 @@ import {
   Users,
   Building,
   Loader2,
+  ClipboardList,
+  Lightbulb,
+  FlaskConical,
+  ArrowRight,
 } from 'lucide-react';
 
 interface FacultyMember {
@@ -359,6 +364,48 @@ export function FacultyContent() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Criterion 5 Quick Links */}
+      <Card className="border-2 border-primary/10">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2"><ClipboardList className="h-5 w-5 text-primary" />NBA Criterion 5 — Faculty Evaluation (100 marks)</CardTitle>
+              <CardDescription>Click any sub-criteria below to enter data and view scores</CardDescription>
+            </div>
+            <Link href="/criterion5">
+              <Button variant="outline" size="sm">Open Criterion 5 <ArrowRight className="ml-1 h-4 w-4" /></Button>
+            </Link>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { key: '5.1', title: 'Student-Faculty Ratio', marks: 20, icon: Users, desc: 'SFR calculation' },
+              { key: '5.2', title: 'Faculty Cadre Proportion', marks: 15, icon: ClipboardList, desc: 'Prof / Assoc / Asst' },
+              { key: '5.3', title: 'Faculty Qualification', marks: 20, icon: GraduationCap, desc: 'PhD percentage' },
+              { key: '5.4', title: 'Faculty Retention', marks: 15, icon: TrendingUp, desc: 'Retention rate' },
+              { key: '5.5', title: 'Innovations by Faculty', marks: 10, icon: Lightbulb, desc: 'Teaching innovations' },
+              { key: '5.6', title: 'Faculty Development Programs', marks: 10, icon: BookOpen, desc: 'FDPs & STTPs' },
+              { key: '5.7', title: 'Research & Development', marks: 10, icon: FlaskConical, desc: 'Publications & projects' },
+            ].map((item) => (
+              <Link key={item.key} href={`/criterion5`} className="group">
+                <div className="rounded-lg border p-4 hover:border-primary hover:shadow-md transition-all cursor-pointer h-full">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
+                      <item.icon className="h-4 w-4 text-primary" />
+                    </div>
+                    <Badge variant="secondary" className="text-xs">{item.marks} marks</Badge>
+                  </div>
+                  <p className="text-sm font-semibold">{item.key} {item.title}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{item.desc}</p>
+                  <p className="text-xs text-primary mt-2 group-hover:underline">Enter data →</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Department Stats */}
       <Card>
