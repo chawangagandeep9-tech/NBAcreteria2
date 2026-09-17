@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from '@/components/ui/card';
@@ -22,10 +22,11 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import * as XLSX from 'xlsx';
+import { supabase } from '@/lib/supabase';
 import {
   Users, ClipboardList, GraduationCap, TrendingUp, Lightbulb, BookOpen,
   FlaskConical, BarChart3, Plus, Trash2, Download, Bookmark, AlertCircle,
-  Award, FileText, Briefcase,
+  Award, FileText, Briefcase, Upload, UserPlus,
 } from 'lucide-react';
 import {
   C5FacultyMetrics, C5FacultyCadre, C5FacultyQualification, C5FacultyRetention,
@@ -47,6 +48,25 @@ import {
 
 const DEPARTMENTS = ['all', 'Computer Science', 'Electronics', 'Mechanical', 'Civil'];
 
+interface FacultyRosterEntry {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  department: string;
+  designation: string;
+  qualification: string | null;
+  specialization: string | null;
+  experience: number;
+  publications: number;
+  patents: number;
+  projects: number;
+  status: string;
+  joining_date: string;
+}
+
+const DESIGNATIONS = ['Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer', 'Visiting Faculty', 'Adjunct Faculty'];
+
 export function Criterion5Content() {
   const [metrics, setMetrics] = useState<C5FacultyMetrics[]>([]);
   const [cadre, setCadre] = useState<C5FacultyCadre[]>([]);
@@ -57,20 +77,23 @@ export function Criterion5Content() {
   const [publications, setPublications] = useState<C5ResearchPublication[]>([]);
   const [projects, setProjects] = useState<C5ResearchProject[]>([]);
   const [history, setHistory] = useState<C5CalculationHistory[]>([]);
+  const [roster, setRoster] = useState<FacultyRosterEntry[]>([]);
   const [nbaScore, setNbaScore] = useState<C5NBAScore | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
   const load = useCallback(async () => {
     try {
-      const [m, c, q, r, inn, fdp, pubs, projs, hist] = await Promise.all([
+      const [m, c, q, r, inn, fdp, pubs, projs, hist, fac] = await Promise.all([
         fetchFacultyMetrics(), fetchFacultyCadre(), fetchFacultyQualification(), fetchFacultyRetention(),
         fetchInnovations(), fetchFDPActivities(), fetchResearchPublications(), fetchResearchProjects(),
         fetchCalculationHistory(),
+        supabase.from('faculty').select('*').order('created_at', { ascending: false }),
       ]);
       setMetrics(m); setCadre(c); setQualifications(q); setRetention(r);
       setInnovations(inn); setFdpActivities(fdp); setPublications(pubs); setProjects(projs);
       setHistory(hist);
+      setRoster((fac.data as FacultyRosterEntry[]) ?? []);
       setNbaScore(computeC5NBAScore(m, c, q, r, inn, fdp, pubs, projs));
     } catch (err) {
       console.error(err);
@@ -167,8 +190,9 @@ export function Criterion5Content() {
       </Card>
 
       <Tabs defaultValue="dashboard">
-        <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 lg:grid-cols-8">
+        <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 lg:grid-cols-9">
           <TabsTrigger value="dashboard"><BarChart3 className="mr-1 h-4 w-4" />Overview</TabsTrigger>
+          <TabsTrigger value="roster"><Users className="mr-1 h-4 w-4" />Roster</TabsTrigger>
           <TabsTrigger value="5.1">5.1 SFR</TabsTrigger>
           <TabsTrigger value="5.2">5.2 Cadre</TabsTrigger>
           <TabsTrigger value="5.3">5.3 Qualification</TabsTrigger>
@@ -180,6 +204,9 @@ export function Criterion5Content() {
 
         <TabsContent value="dashboard" className="mt-4">
           <DashboardTab nbaScore={nbaScore} />
+        </TabsContent>
+        <TabsContent value="roster" className="mt-4">
+          <FacultyRosterTab roster={roster} onReload={load} />
         </TabsContent>
         <TabsContent value="5.1" className="mt-4">
           <SFRTab metrics={metrics} onReload={load} />
@@ -230,6 +257,281 @@ export function Criterion5Content() {
           </CardContent>
         </Card>
       )}
+    </div>
+  );
+}
+
+// ===================== FACULTY ROSTER TAB =====================
+function FacultyRosterTab({ roster, onReload }: { roster: FacultyRosterEntry[]; onReload: () => void }) {
+  const { toast } = useToast();
+  const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importPreview, setImportPreview] = useState<Partial<FacultyRosterEntry>[]>([]);
+  const [importing, setImporting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [deptFilter, setDeptFilter] = useState('all');
+  const fileInputRef = useState<HTMLInputElement | null>(null);
+  const [form, setForm] = useState({
+    name: '', email: '', phone: '', department: 'Computer Science',
+    designation: 'Assistant Professor', qualification: '', specialization: '',
+    experience: '0', publications: '0', patents: '0', projects: '0',
+    status: 'active', joining_date: new Date().toISOString().slice(0, 10),
+  });
+
+  const filtered = roster.filter((f) => {
+    const matchSearch = f.name.toLowerCase().includes(search.toLowerCase()) ||
+      f.email.toLowerCase().includes(search.toLowerCase()) ||
+      (f.designation ?? '').toLowerCase().includes(search.toLowerCase());
+    const matchDept = deptFilter === 'all' || f.department === deptFilter;
+    return matchSearch && matchDept;
+  });
+
+  const handleAdd = async () => {
+    if (!form.name.trim() || !form.email.trim() || !form.designation.trim()) {
+      toast({ title: 'Missing fields', description: 'Name, email, and designation are required.', variant: 'destructive' });
+      return;
+    }
+    try {
+      const { data, error } = await supabase
+        .from('faculty')
+        .insert({
+          name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(),
+          department: form.department, designation: form.designation,
+          qualification: form.qualification.trim() || null,
+          specialization: form.specialization.trim() || null,
+          experience: parseInt(form.experience) || 0,
+          publications: parseInt(form.publications) || 0,
+          patents: parseInt(form.patents) || 0,
+          projects: parseInt(form.projects) || 0,
+          status: form.status, joining_date: form.joining_date,
+        })
+        .select()
+        .single();
+      if (error) throw error;
+      toast({ title: 'Faculty added', description: `${form.name} has been added.` });
+      setAddOpen(false);
+      setForm({ name: '', email: '', phone: '', department: 'Computer Science', designation: 'Assistant Professor', qualification: '', specialization: '', experience: '0', publications: '0', patents: '0', projects: '0', status: 'active', joining_date: new Date().toISOString().slice(0, 10) });
+      onReload();
+    } catch (err) {
+      toast({ title: 'Error', description: (err as Error).message, variant: 'destructive' });
+    }
+  };
+
+  const handleDelete = async (id: string, name: string) => {
+    const { error } = await supabase.from('faculty').delete().eq('id', id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Faculty removed', description: `${name} has been removed.` });
+    onReload();
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf);
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+      const mapped: Partial<FacultyRosterEntry>[] = rows.map((r) => ({
+        name: String(r['Name'] ?? r['name'] ?? '').trim(),
+        email: String(r['Email'] ?? r['email'] ?? '').trim(),
+        phone: String(r['Phone'] ?? r['phone'] ?? '').trim() || null,
+        department: String(r['Department'] ?? r['department'] ?? 'Computer Science').trim(),
+        designation: String(r['Designation'] ?? r['designation'] ?? 'Assistant Professor').trim(),
+        qualification: String(r['Qualification'] ?? r['qualification'] ?? '').trim() || null,
+        specialization: String(r['Specialization'] ?? r['specialization'] ?? '').trim() || null,
+        experience: parseInt(String(r['Experience'] ?? r['experience'] ?? '0')) || 0,
+        publications: parseInt(String(r['Publications'] ?? r['publications'] ?? '0')) || 0,
+        patents: parseInt(String(r['Patents'] ?? r['patents'] ?? '0')) || 0,
+        projects: parseInt(String(r['Projects'] ?? r['projects'] ?? '0')) || 0,
+        status: String(r['Status'] ?? r['status'] ?? 'active').trim(),
+        joining_date: String(r['Joining Date'] ?? r['joining_date'] ?? new Date().toISOString().slice(0, 10)).trim(),
+      })).filter((r) => r.name && r.email);
+      if (mapped.length === 0) {
+        toast({ title: 'No valid rows', description: 'Excel must have Name and Email columns.', variant: 'destructive' });
+        return;
+      }
+      setImportPreview(mapped);
+      setImportOpen(true);
+    } catch {
+      toast({ title: 'Import failed', description: 'Could not read the file. Use .xlsx or .csv format.', variant: 'destructive' });
+    }
+    e.target.value = '';
+  };
+
+  const handleConfirmImport = async () => {
+    setImporting(true);
+    const valid = importPreview.filter((r) => r.name && r.email);
+    let success = 0, failed = 0;
+    for (const row of valid) {
+      const { error } = await supabase.from('faculty').insert({
+        name: row.name, email: row.email, phone: row.phone,
+        department: row.department ?? 'Computer Science',
+        designation: row.designation ?? 'Assistant Professor',
+        qualification: row.qualification ?? null,
+        specialization: row.specialization ?? null,
+        experience: row.experience ?? 0,
+        publications: row.publications ?? 0,
+        patents: row.patents ?? 0,
+        projects: row.projects ?? 0,
+        status: row.status ?? 'active',
+        joining_date: row.joining_date ?? new Date().toISOString().slice(0, 10),
+      });
+      if (error) failed++; else success++;
+    }
+    setImporting(false);
+    setImportOpen(false);
+    setImportPreview([]);
+    toast({
+      title: `Import complete: ${success} added${failed > 0 ? `, ${failed} failed` : ''}`,
+      variant: failed > 0 ? 'destructive' : 'default',
+    });
+    onReload();
+  };
+
+  const handleDownloadTemplate = () => {
+    const template = [{
+      Name: 'Dr. Jane Doe', Email: 'jane.doe@college.edu', Phone: '9876543210',
+      Department: 'Computer Science', Designation: 'Professor',
+      Qualification: 'Ph.D', Specialization: 'Machine Learning',
+      Experience: 15, Publications: 20, Patents: 2, Projects: 3,
+      Status: 'active', 'Joining Date': '2010-08-01',
+    }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(template), 'Faculty Template');
+    XLSX.writeFile(wb, 'Faculty_Import_Template.xlsx');
+  };
+
+  const totalFaculty = roster.length;
+  const profCount = roster.filter((f) => /professor/i.test(f.designation)).length;
+  const phdCount = roster.filter((f) => /ph\.?d/i.test(f.qualification ?? '')).length;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold">Faculty Roster</h3>
+          <p className="text-sm text-muted-foreground">Import or add faculty members — drives SFR, cadre, and qualification metrics</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFileUpload} />
+          <Button size="sm" variant="outline" onClick={handleDownloadTemplate}><Download className="mr-1 h-4 w-4" />Template</Button>
+          <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}><Upload className="mr-1 h-4 w-4" />Import Excel</Button>
+          <Button size="sm" onClick={() => setAddOpen(true)}><UserPlus className="mr-1 h-4 w-4" />Add Faculty</Button>
+        </div>
+      </div>
+
+      {/* Quick stats */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card><CardContent className="py-3 flex items-center justify-between"><span className="text-sm text-muted-foreground">Total Faculty</span><span className="text-xl font-bold">{totalFaculty}</span></CardContent></Card>
+        <Card><CardContent className="py-3 flex items-center justify-between"><span className="text-sm text-muted-foreground">Professors</span><span className="text-xl font-bold text-primary">{profCount}</span></CardContent></Card>
+        <Card><CardContent className="py-3 flex items-center justify-between"><span className="text-sm text-muted-foreground">PhD Holders</span><span className="text-xl font-bold text-success">{phdCount}</span></CardContent></Card>
+      </div>
+
+      {/* Search */}
+      <div className="flex gap-2">
+        <Input placeholder="Search by name, email, or designation..." value={search} onChange={(e) => setSearch(e.target.value)} className="flex-1" />
+        <Select value={deptFilter} onValueChange={setDeptFilter}>
+          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+          <SelectContent>{DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d === 'all' ? 'All Departments' : d}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+
+      {/* Table */}
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead><TableHead>Department</TableHead><TableHead>Designation</TableHead>
+            <TableHead>Qualification</TableHead><TableHead className="text-center">Exp</TableHead>
+            <TableHead className="text-center">Pubs</TableHead><TableHead>Status</TableHead><TableHead></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {filtered.map((f) => (
+            <TableRow key={f.id}>
+              <TableCell>
+                <div className="font-medium">{f.name}</div>
+                <div className="text-xs text-muted-foreground">{f.email}</div>
+              </TableCell>
+              <TableCell className="text-sm">{f.department}</TableCell>
+              <TableCell className="text-sm">{f.designation}</TableCell>
+              <TableCell className="text-sm">{f.qualification ?? '-'}</TableCell>
+              <TableCell className="text-center">{f.experience}</TableCell>
+              <TableCell className="text-center">{f.publications}</TableCell>
+              <TableCell><Badge variant={f.status === 'active' ? 'default' : 'secondary'} className="capitalize">{f.status.replace(/_/g, ' ')}</Badge></TableCell>
+              <TableCell><Button variant="ghost" size="sm" onClick={() => handleDelete(f.id, f.name)}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {filtered.length === 0 && <div className="py-10 text-center text-muted-foreground">No faculty found. Use Import Excel or Add Faculty to get started.</div>}
+
+      {/* Add Dialog */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Add Faculty Member</DialogTitle><DialogDescription>Enter details for a new faculty member</DialogDescription></DialogHeader>
+          <div className="space-y-3 py-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Name *</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Email *</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Department</Label><Select value={form.department} onValueChange={(v) => setForm({ ...form, department: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{DEPARTMENTS.filter((d) => d !== 'all').map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}</SelectContent></Select></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Designation *</Label><Select value={form.designation} onValueChange={(v) => setForm({ ...form, designation: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{DESIGNATIONS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-1"><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="on_leave">On Leave</SelectItem><SelectItem value="inactive">Inactive</SelectItem></SelectContent></Select></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Qualification</Label><Input placeholder="Ph.D, M.Tech, etc." value={form.qualification} onChange={(e) => setForm({ ...form, qualification: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Specialization</Label><Input value={form.specialization} onChange={(e) => setForm({ ...form, specialization: e.target.value })} /></div>
+            </div>
+            <div className="grid grid-cols-4 gap-3">
+              <div className="space-y-1"><Label>Experience (yrs)</Label><Input type="number" value={form.experience} onChange={(e) => setForm({ ...form, experience: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Publications</Label><Input type="number" value={form.publications} onChange={(e) => setForm({ ...form, publications: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Patents</Label><Input type="number" value={form.patents} onChange={(e) => setForm({ ...form, patents: e.target.value })} /></div>
+              <div className="space-y-1"><Label>Projects</Label><Input type="number" value={form.projects} onChange={(e) => setForm({ ...form, projects: e.target.value })} /></div>
+            </div>
+            <div className="space-y-1"><Label>Joining Date</Label><Input type="date" value={form.joining_date} onChange={(e) => setForm({ ...form, joining_date: e.target.value })} /></div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={handleAdd}>Add Faculty</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Import Preview Dialog */}
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader><DialogTitle>Import Preview ({importPreview.length} faculty)</DialogTitle><DialogDescription>Review the data before importing. Rows without name or email are skipped.</DialogDescription></DialogHeader>
+          <div className="max-h-[400px] overflow-y-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Dept</TableHead>
+                  <TableHead>Designation</TableHead><TableHead>Qualification</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {importPreview.map((r, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-medium">{r.name}</TableCell>
+                    <TableCell className="text-sm">{r.email}</TableCell>
+                    <TableCell className="text-sm">{r.department}</TableCell>
+                    <TableCell className="text-sm">{r.designation}</TableCell>
+                    <TableCell className="text-sm">{r.qualification ?? '-'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setImportOpen(false); setImportPreview([]); }}>Cancel</Button>
+            <Button onClick={handleConfirmImport} disabled={importing}>
+              {importing ? 'Importing...' : `Import ${importPreview.length} Faculty`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
