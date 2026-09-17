@@ -270,7 +270,7 @@ function FacultyRosterTab({ roster, onReload }: { roster: FacultyRosterEntry[]; 
   const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
-  const fileInputRef = useState<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [form, setForm] = useState({
     name: '', email: '', phone: '', department: 'Computer Science',
     designation: 'Assistant Professor', qualification: '', specialization: '',
