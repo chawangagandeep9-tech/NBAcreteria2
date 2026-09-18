@@ -71,6 +71,11 @@ const mainNavItems: NavItem[] = [
     ],
   },
   {
+    title: 'Facilities',
+    href: '/criterion6',
+    icon: FlaskConical,
+  },
+  {
     title: 'OBE Management',
     href: '/obe',
     icon: Target,
