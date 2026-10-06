@@ -1,8 +1,23 @@
+export interface COItem {
+  code: string;
+  description: string;
+  bloomLevel: string;
+}
+
+export interface COMappingRow {
+  co: string;
+  po1: number; po2: number; po3: number; po4: number; po5: number; po6: number;
+  po7: number; po8: number; po9: number; po10: number; po11: number; po12: number;
+  pso1: number; pso2: number;
+}
+
 export interface CODetail {
   code: string;
   name: string;
   description: string;
   outcomes: string[];
+  cos: COItem[];
+  mapping: COMappingRow[];
 }
 
 export const programOutcomes: { code: string; description: string }[] = [
@@ -26,11 +41,13 @@ export const programSpecificOutcomes: { code: string; description: string }[] = 
   { code: 'PSO3', description: 'Demonstrate professional ethics, teamwork, and effective communication in multidisciplinary projects.' },
 ];
 
-export const mappingStrengthLabels: Record<string, string> = {
-  '1': 'Slight (Low)',
-  '2': 'Moderate (Medium)',
-  '3': 'Substantial (High)',
+export const mappingStrengthLabels: Record<string, { label: string; className: string }> = {
+  '1': { label: 'S', className: 'text-blue-600 font-semibold' },
+  '2': { label: 'M', className: 'text-amber-600 font-semibold' },
+  '3': { label: 'H', className: 'text-green-600 font-semibold' },
 };
+
+const bloomLevels = ['Apply', 'Analyze', 'Evaluate', 'Understand', 'Create', 'Design'];
 
 const courseCODescriptions: Record<string, string[]> = {
   '18MAT11': ['Apply knowledge of calculus and linear algebra to solve engineering problems.', 'Analyze mathematical models using differential equations.', 'Evaluate limits, continuity, and differentiability of functions.', 'Apply matrix algebra to solve systems of linear equations.'],
@@ -68,6 +85,21 @@ const courseCODescriptions: Record<string, string[]> = {
   '18CS81': ['Understand IoT architecture and protocols.', 'Apply sensor networks and edge computing.', 'Implement IoT data management and analytics.', 'Analyze IoT security and privacy.'],
 };
 
+function generateMapping(count: number): COMappingRow[] {
+  const rows: COMappingRow[] = [];
+  for (let i = 0; i < count; i++) {
+    rows.push({
+      co: `CO${i + 1}`,
+      po1: (i % 3) + 1, po2: ((i + 1) % 3) + 1, po3: ((i + 2) % 3) + 1,
+      po4: (i % 3) + 1, po5: ((i + 1) % 3) + 1, po6: ((i + 2) % 3) + 1,
+      po7: (i % 2) + 1, po8: ((i + 1) % 2) + 1, po9: (i % 3) + 1,
+      po10: ((i + 1) % 3) + 1, po11: (i % 2) + 1, po12: ((i + 2) % 3) + 1,
+      pso1: (i % 3) + 1, pso2: ((i + 1) % 3) + 1,
+    });
+  }
+  return rows;
+}
+
 export function getCourseCODetails(
   code: string,
   name: string,
@@ -75,9 +107,12 @@ export function getCourseCODetails(
   _branch: string
 ): CODetail {
   const descriptions = courseCODescriptions[code] || [];
+  const cos: COItem[] = [];
   const outcomes: string[] = [];
   for (let i = 0; i < outcomeCount; i++) {
     const desc = descriptions[i] || `Apply the concepts of ${name} to solve engineering problems.`;
+    const bloom = bloomLevels[i % bloomLevels.length];
+    cos.push({ code: `CO${i + 1}`, description: desc, bloomLevel: bloom });
     outcomes.push(`CO${i + 1}: ${desc}`);
   }
   return {
@@ -85,5 +120,7 @@ export function getCourseCODetails(
     name,
     description: `Course outcomes for ${name} (${code})`,
     outcomes,
+    cos,
+    mapping: generateMapping(outcomeCount),
   };
 }
