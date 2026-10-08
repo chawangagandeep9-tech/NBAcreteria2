@@ -792,7 +792,7 @@ function AcademicTab() {
               </TableHeader>
               <TableBody>
                 {filteredRecords.map((r) => {
-                  const student = studentMap.get(r.student_id);
+                  const student = r.student_id ? studentMap.get(r.student_id) : undefined;
                   return (
                     <TableRow key={r.id} className="hover:bg-muted/50">
                       <TableCell className="font-medium">{student?.name ?? '-'}</TableCell>

@@ -6,9 +6,11 @@ export interface C5FacultyMetrics {
   id: string;
   academic_year: string;
   department: string;
-  total_students: number;
+  sanctioned_intake: number;
+  enrolled_students: number;
   total_faculty: number;
-  sfr_ratio: number;
+  adjunct_faculty: number;
+  visiting_faculty: number;
   created_at: string;
 }
 
@@ -16,10 +18,10 @@ export interface C5FacultyCadre {
   id: string;
   academic_year: string;
   department: string;
-  professor_count: number;
-  assoc_prof_count: number;
-  asst_prof_count: number;
-  total_faculty: number;
+  professors: number;
+  associate_professors: number;
+  assistant_professors: number;
+  total_sanctioned: number;
   created_at: string;
 }
 
@@ -28,7 +30,7 @@ export interface C5FacultyQualification {
   academic_year: string;
   department: string;
   phd_count: number;
-  masters_count: number;
+  pg_count: number;
   ug_count: number;
   total_faculty: number;
   created_at: string;
@@ -36,58 +38,71 @@ export interface C5FacultyQualification {
 
 export interface C5FacultyRetention {
   id: string;
-  batch_year: string;
+  batch_year: number;
   department: string;
   joined_count: number;
+  left_count: number;
   retained_count: number;
-  retention_rate: number;
+  total_at_start: number;
   created_at: string;
 }
 
 export interface C5Innovation {
   id: string;
-  academic_year: string;
+  faculty_name: string;
   department: string;
-  title: string;
+  academic_year: string;
   innovation_type: string;
+  title: string;
   description: string | null;
-  faculty_name: string | null;
+  impact: string | null;
+  evidence_url: string | null;
   created_at: string;
 }
 
 export interface C5FDPActivity {
   id: string;
-  academic_year: string;
+  faculty_name: string;
   department: string;
-  program_name: string;
+  academic_year: string;
   program_type: string;
-  faculty_name: string | null;
-  duration_days: number;
+  title: string;
   organizer: string | null;
+  duration_days: number;
+  mode: string;
+  start_date: string | null;
+  end_date: string | null;
+  evidence_url: string | null;
   created_at: string;
 }
 
 export interface C5ResearchPublication {
   id: string;
-  academic_year: string;
+  faculty_name: string;
   department: string;
-  title: string;
+  academic_year: string;
   publication_type: string;
+  title: string;
   journal_name: string | null;
   indexed_in: string | null;
-  faculty_name: string | null;
+  co_authors: number;
+  doi: string | null;
+  publication_date: string | null;
+  evidence_url: string | null;
   created_at: string;
 }
 
 export interface C5ResearchProject {
   id: string;
-  academic_year: string;
+  faculty_name: string;
   department: string;
-  title: string;
+  academic_year: string;
+  project_title: string;
   funding_agency: string | null;
-  amount: number;
+  amount_sanctioned: number;
+  duration_months: number;
   status: string;
-  pi_name: string | null;
+  evidence_url: string | null;
   created_at: string;
 }
 
@@ -152,10 +167,10 @@ export async function fetchResearchProjects(): Promise<C5ResearchProject[]> {
   return data as C5ResearchProject[];
 }
 
-export async function fetchCalculationHistory(): Promise<{ id: string; total_earned: number; total_max: number; notes: string | null; created_at: string }[]> {
-  const { data, error } = await supabase.from('c5_calculation_history').select('id, total_earned, total_max, notes, created_at').order('created_at', { ascending: false }).limit(20);
+export async function fetchCalculationHistory(): Promise<C5CalculationHistory[]> {
+  const { data, error } = await supabase.from('c5_calculation_history').select('*').order('created_at', { ascending: false }).limit(20);
   if (error) throw error;
-  return data as { id: string; total_earned: number; total_max: number; notes: string | null; created_at: string }[];
+  return data as C5CalculationHistory[];
 }
 
 // ===================== UPSERT =====================
@@ -178,7 +193,7 @@ export async function upsertFacultyQualification(data: Partial<C5FacultyQualific
   return result as C5FacultyQualification;
 }
 
-export async function upsertFacultyRetention(data: Partial<C5FacultyRetention> & { batch_year: string; department: string }): Promise<C5FacultyRetention> {
+export async function upsertFacultyRetention(data: Partial<C5FacultyRetention> & { batch_year: number; department: string }): Promise<C5FacultyRetention> {
   const { data: result, error } = await supabase.from('c5_faculty_retention').upsert(data, { onConflict: 'batch_year,department' }).select().single();
   if (error) throw error;
   return result as C5FacultyRetention;
@@ -283,7 +298,8 @@ export function computeC5NBAScore(
 
   // 5.1 SFR (20): average over 3 years
   let sfrScore = 0;
-  const avgSFR = metrics.length > 0 ? metrics.reduce((s, m) => s + (m.sfr_ratio || 0), 0) / metrics.length : 0;
+  const sfrValues = metrics.filter((m) => m.total_faculty > 0).map((m) => m.enrolled_students / m.total_faculty);
+  const avgSFR = sfrValues.length > 0 ? sfrValues.reduce((s, v) => s + v, 0) / sfrValues.length : 0;
   if (avgSFR > 0) {
     sfrScore = avgSFR <= 15 ? 20 : avgSFR <= 20 ? 16 : avgSFR <= 25 ? 12 : avgSFR <= 30 ? 8 : 0;
   }
@@ -292,9 +308,9 @@ export function computeC5NBAScore(
   // 5.2 Cadre (15)
   let cadreScore = 0;
   if (cadre.length > 0) {
-    const avgProf = cadre.reduce((s, c) => s + (c.total_faculty > 0 ? (c.professor_count / c.total_faculty) * 100 : 0), 0) / cadre.length;
-    const avgAssoc = cadre.reduce((s, c) => s + (c.total_faculty > 0 ? (c.assoc_prof_count / c.total_faculty) * 100 : 0), 0) / cadre.length;
-    const avgAsst = cadre.reduce((s, c) => s + (c.total_faculty > 0 ? (c.asst_prof_count / c.total_faculty) * 100 : 0), 0) / cadre.length;
+    const avgProf = cadre.reduce((s, c) => s + (c.total_sanctioned > 0 ? (c.professors / c.total_sanctioned) * 100 : 0), 0) / cadre.length;
+    const avgAssoc = cadre.reduce((s, c) => s + (c.total_sanctioned > 0 ? (c.associate_professors / c.total_sanctioned) * 100 : 0), 0) / cadre.length;
+    const avgAsst = cadre.reduce((s, c) => s + (c.total_sanctioned > 0 ? (c.assistant_professors / c.total_sanctioned) * 100 : 0), 0) / cadre.length;
     const profMarks = avgProf >= 20 ? 5 : avgProf >= 15 ? 4 : avgProf >= 10 ? 3 : 0;
     const assocMarks = avgAssoc >= 30 ? 5 : avgAssoc >= 20 ? 4 : avgAssoc >= 10 ? 3 : 0;
     const asstMarks = avgAsst <= 30 ? 5 : avgAsst <= 40 ? 4 : avgAsst <= 50 ? 3 : 0;
@@ -315,7 +331,7 @@ export function computeC5NBAScore(
   // 5.4 Retention (15)
   let retentionScore = 0;
   if (retention.length > 0) {
-    const avgRetention = retention.reduce((s, r) => s + (r.retention_rate || 0), 0) / retention.length;
+    const avgRetention = retention.reduce((s, r) => s + (r.total_at_start > 0 ? (r.retained_count / r.total_at_start) * 100 : 0), 0) / retention.length;
     retentionScore = avgRetention >= 90 ? 15 : avgRetention >= 80 ? 12 : avgRetention >= 70 ? 9 : avgRetention >= 60 ? 6 : avgRetention >= 50 ? 3 : 0;
   } else {
     warnings.push('5.4: No faculty retention data recorded.');

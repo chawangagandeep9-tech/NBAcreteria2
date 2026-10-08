@@ -152,6 +152,8 @@ export interface C4AcademicRecord {
 export interface C4ProfessionalActivity {
   id: string;
   activity_type: string;
+  sub_category: string | null;
+  scope: string | null;
   title: string;
   description: string | null;
   organization: string | null;
@@ -437,7 +439,7 @@ export interface C4Analytics {
   cgpaDistribution: { range: string; count: number }[];
   departmentDistribution: { name: string; count: number }[];
   batchDistribution: { batch: string; count: number }[];
-  placementTrend: { year: string; count: number }[];
+  placementTrend: { year: string; placed: number; avgPackage: number }[];
   achievementByType: { type: string; count: number }[];
 }
 
@@ -476,12 +478,15 @@ export function computeAnalytics(
   for (const s of students) batchMap.set(s.batch_year, (batchMap.get(s.batch_year) || 0) + 1);
   const batchDistribution = Array.from(batchMap.entries()).map(([batch, count]) => ({ batch, count }));
 
-  const yearMap = new Map<string, number>();
+  const yearMap = new Map<string, { placed: number; totalPackage: number }>();
   for (const p of placements) {
-    const yr = p.batch_year || 'Unknown';
-    yearMap.set(yr, (yearMap.get(yr) || 0) + 1);
+    const yr = p.academic_year || 'Unknown';
+    const existing = yearMap.get(yr) || { placed: 0, totalPackage: 0 };
+    existing.placed += 1;
+    existing.totalPackage += p.package_lpa || 0;
+    yearMap.set(yr, existing);
   }
-  const placementTrend = Array.from(yearMap.entries()).map(([year, count]) => ({ year, count }));
+  const placementTrend = Array.from(yearMap.entries()).map(([year, val]) => ({ year, placed: val.placed, avgPackage: val.placed > 0 ? val.totalPackage / val.placed : 0 }));
 
   const achTypeMap = new Map<string, number>();
   for (const a of achievements) achTypeMap.set(a.achievement_type, (achTypeMap.get(a.achievement_type) || 0) + 1);
